@@ -21,6 +21,7 @@ import InventoryMovementModal from '@/components/InventoryMovementModal'
 import MovementHistoryModal from '@/components/MovementHistoryModal'
 import ManageCategoriesModal from '@/components/ManageCategoriesModal'
 import BulkPriceUpdateModal from '@/components/BulkPriceUpdateModal'
+import ExcelPriceUpdateModal from '@/components/ExcelPriceUpdateModal'
 
 export default function Products() {
   const { isLoading, error, searchQuery, fetchProducts, setSearchQuery, getFilteredProducts, deleteProduct, isFromCache, lastSyncAt } = useProductsStore()
@@ -54,6 +55,9 @@ export default function Products() {
   const [isImporting, setIsImporting] = useState(false)
   const [importProgress, setImportProgress] = useState<{ current: number; total: number } | null>(null)
   const [importResult, setImportResult] = useState<ImportResult | null>(null)
+  // Excel (.xlsx): actualiza precios de productos existentes
+  const [priceFile, setPriceFile] = useState<File | null>(null)
+  const allProducts = useProductsStore(state => state.products)
   const [scannedBarcode, setScannedBarcode] = useState<string | null>(null)
   const [scanFeedback, setScanFeedback] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null)
   const [isExporting, setIsExporting] = useState(false)
@@ -200,6 +204,13 @@ export default function Products() {
 
     // Reset
     e.target.value = ''
+
+    // Un Excel (como el que baja "Exportar Excel") actualiza precios; el CSV da de alta productos nuevos
+    if (/\.xlsx$/i.test(file.name)) {
+      setPriceFile(file)
+      return
+    }
+
     setIsImporting(true)
     setImportProgress(null)
     setImportResult(null)
@@ -307,7 +318,7 @@ export default function Products() {
                     onClick={handleImportClick}
                     disabled={isImporting}
                     className="flex items-center gap-2 px-4 py-2 bg-orange-100 hover:bg-orange-200 text-orange-700 disabled:opacity-50 rounded-lg transition font-medium"
-                    title="Importar productos desde CSV"
+                    title="Excel (.xlsx): actualizar precios de productos existentes · CSV: agregar productos nuevos"
                   >
                     {isImporting ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
                     {isImporting ? 'Importando...' : 'Importar'}
@@ -315,7 +326,7 @@ export default function Products() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".csv"
+                    accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                     onChange={handleFileSelected}
                     className="hidden"
                   />
@@ -542,6 +553,13 @@ export default function Products() {
         onClose={() => setIsBulkPriceOpen(false)}
         products={filteredProducts}
         categories={categories}
+        onComplete={() => fetchProducts()}
+      />
+
+      <ExcelPriceUpdateModal
+        file={priceFile}
+        products={allProducts}
+        onClose={() => setPriceFile(null)}
         onComplete={() => fetchProducts()}
       />
 
