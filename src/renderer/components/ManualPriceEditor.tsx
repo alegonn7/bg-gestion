@@ -35,6 +35,14 @@ function money(value: number | null | undefined, field: PriceField): string {
   })
 }
 
+/** Nombres cortos para los botones: dejan claro si es pesos o dólares, costo o venta */
+const FIELD_TABS: Record<PriceField, string> = {
+  price_sale: 'Venta $',
+  price_cost: 'Costo $',
+  price_sale_usd: 'Venta US$',
+  price_cost_usd: 'Costo US$',
+}
+
 const editKey = (id: string, field: PriceField) => `${id}:${field}`
 
 export default function ManualPriceEditor({ products, categories, onClose, onComplete }: Props) {
@@ -75,6 +83,12 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
     })
     return { updates: Array.from(byProduct.values()), invalidKeys: invalid }
   }, [edits, products])
+
+  const countByField = useMemo(() => {
+    const counts: Partial<Record<PriceField, number>> = {}
+    updates.forEach(u => u.changes.forEach(c => { counts[c.field] = (counts[c.field] || 0) + 1 }))
+    return counts
+  }, [updates])
 
   const changedIds = useMemo(() => new Set(updates.map(u => u.targets[0].id)), [updates])
   const changeCount = updates.reduce((s, u) => s + u.changes.length, 0)
@@ -204,7 +218,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
             className="flex items-center justify-center gap-2 px-4 md:px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium transition"
           >
             {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-            Guardar {updates.length} precio{updates.length === 1 ? '' : 's'}
+            Guardar {changeCount} precio{changeCount === 1 ? '' : 's'}
           </button>
         </div>
       </>
@@ -226,23 +240,39 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
               className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
-          <div className="flex gap-2">
-            <select
+          <select
               value={category || ''}
               onChange={e => setCategory(e.target.value || null)}
-              className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="min-w-0 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Todas las categorías</option>
               {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <select
-              value={field}
-              onChange={e => setField(e.target.value as PriceField)}
-              className="flex-1 sm:flex-none min-w-0 px-3 py-2 border border-blue-300 bg-blue-50 text-blue-800 font-medium rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              title="Qué precio estás editando"
-            >
-              {FIELDS.map(f => <option key={f} value={f}>{PRICE_FIELD_LABELS[f]}</option>)}
-            </select>
+        </div>
+
+        {/* Qué precio se está editando */}
+        <div>
+          <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">¿Qué precio querés cambiar?</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {FIELDS.map(f => {
+              const count = countByField[f] || 0
+              const active = f === field
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setField(f)}
+                  className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border-2 text-sm font-medium transition ${
+                    active ? 'border-blue-600 bg-blue-600 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                  }`}
+                >
+                  {FIELD_TABS[f]}
+                  {count > 0 && (
+                    <span className={`text-xs px-1.5 rounded-full ${active ? 'bg-white text-blue-700' : 'bg-blue-100 text-blue-700'}`}>{count}</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
         </div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-xs text-gray-500">
@@ -258,8 +288,8 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
         <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
           <div className="hidden md:flex items-center gap-3 px-3 py-2 bg-gray-50 text-xs font-medium text-gray-500 uppercase tracking-wide rounded-t-lg">
             <span className="flex-1">Producto</span>
-            <span className="w-28 text-right">Actual</span>
-            <span className="w-36 text-right">Nuevo</span>
+            <span className="w-32 text-right">{PRICE_FIELD_LABELS[field]} actual</span>
+            <span className="w-36 text-right">{PRICE_FIELD_LABELS[field]} nuevo</span>
           </div>
           {visible.length === 0 && <p className="text-sm text-gray-400 text-center py-6">No hay productos</p>}
           {visible.map((p, index) => {
@@ -281,8 +311,8 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
                     {showBranch && p.branch?.name ? ` · ${p.branch.name}` : ''}
                   </p>
                 </div>
-                <span className="flex-1 md:flex-none md:w-28 text-sm text-gray-500 md:text-right">
-                  <span className="md:hidden text-xs text-gray-400">Actual: </span>{money(current, field)}
+                <span className="flex-1 md:flex-none md:w-32 text-sm text-gray-500 md:text-right">
+                  <span className="md:hidden block text-xs text-gray-400">{FIELD_TABS[field]} actual</span><span className="whitespace-nowrap">{money(current, field)}</span>
                 </span>
                 <div className="relative w-36">
                   <input

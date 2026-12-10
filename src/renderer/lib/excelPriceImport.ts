@@ -19,13 +19,22 @@ export const PRICE_FIELD_LABELS: Record<PriceField, string> = {
 }
 
 /** Encabezados aceptados para cada columna (se comparan sin tildes, mayúsculas ni espacios extra) */
-const HEADER_ALIASES: Record<'barcode' | 'name' | PriceField, string[]> = {
+type OrigKey = `orig_${PriceField}`
+type ColKey = 'barcode' | 'name' | PriceField | OrigKey
+const origKey = (f: PriceField) => `orig_${f}` as OrigKey
+
+const HEADER_ALIASES: Record<ColKey, string[]> = {
   barcode: ['codigo de barras', 'codigo_barras', 'codigo', 'barcode', 'ean'],
   name: ['producto', 'nombre'],
   price_sale: ['precio venta', 'precio_venta', 'precio de venta'],
   price_cost: ['precio costo', 'precio_costo', 'precio de costo'],
   price_sale_usd: ['venta usd', 'precio_venta_usd', 'precio venta usd'],
   price_cost_usd: ['costo usd', 'precio_costo_usd', 'precio costo usd'],
+  // Columnas ocultas que agrega "Exportar Excel" con el precio al momento de exportar
+  orig_price_sale: ['bg:price_sale'],
+  orig_price_cost: ['bg:price_cost'],
+  orig_price_sale_usd: ['bg:price_sale_usd'],
+  orig_price_cost_usd: ['bg:price_cost_usd'],
 }
 
 export interface PriceChange {
@@ -55,7 +64,12 @@ export interface PriceIssue {
 export interface PriceImportPlan {
   /** Productos con al menos un precio distinto al actual */
   updates: PriceUpdateItem[]
-  /** Productos encontrados cuyo precio ya es el mismo */
+  /**
+   * Precios que se cambiaron en la app DESPUÉS de exportar este Excel (Excel viejo).
+   * No se aplican salvo que el usuario lo pida.
+   */
+  stale: PriceUpdateItem[]
+  /** Productos encontrados cuyo precio ya es el mismo (o que no se editaron en el Excel) */
   unchanged: number
   /** Códigos que no existen en la lista de productos (no se crean) */
   notFound: PriceIssue[]
@@ -64,6 +78,10 @@ export interface PriceImportPlan {
   /** Columnas de precio que trae el archivo */
   columnsFound: PriceField[]
   sheetsRead: number
+  /** Cuándo se exportó el archivo (solo si lo generó BG Gestión) */
+  exportedAt: Date | null
+  /** El archivo trae los precios originales, así que se puede saber qué celdas se editaron */
+  hasOriginals: boolean
 }
 
 function normalize(text: string): string {
@@ -131,7 +149,7 @@ function round2(n: number): number {
 
 interface SheetLayout {
   headerRow: number
-  cols: Partial<Record<'barcode' | 'name' | PriceField, number>>
+  cols: Partial<Record<ColKey, number>>
 }
 
 /** Busca la fila de encabezados en las primeras filas de la hoja */
@@ -191,7 +209,10 @@ export function buildPricePlan(
     return original ? byBarcode.get(original) : undefined
   }
 
-  const plan: PriceImportPlan = { updates: [], unchanged: 0, notFound: [], invalid: [], columnsFound: [], sheetsRead: 0 }
+  const plan: PriceImportPlan = {
+    updates: [], stale: [], unchanged: 0, notFound: [], invalid: [], columnsFound: [], sheetsRead: 0,
+    exportedAt: null, hasOriginals: false,
+  }
   const columnsFound = new Set<PriceField>()
   // Primera aparición de cada código, para detectar el mismo código con precios distintos
   const seen = new Map<string, { item: PriceUpdateItem | null; values: string; sheet: string; row: number }>()
@@ -202,6 +223,7 @@ export function buildPricePlan(
     plan.sheetsRead++
     ;(Object.keys(PRICE_FIELD_LABELS) as PriceField[]).forEach(f => {
       if (layout.cols[f] != null) columnsFound.add(f)
+      if (layout.cols[origKey(f)] != null) plan.hasOriginals = true
     })
 
     for (let r = layout.headerRow + 1; r <= sheet.rowCount; r++) {
@@ -253,22 +275,49 @@ export function buildPricePlan(
       }
 
       const changes: PriceChange[] = []
+      const staleChanges: PriceChange[] = []
       for (const f of Object.keys(newValues) as PriceField[]) {
         const after = newValues[f]!
+        const current = (t: Product) => (t[f] == null ? null : round2(t[f] as number))
+
+        // Si el archivo trae el precio original, solo cuentan las celdas que se editaron
+        const origCol = layout.cols[origKey(f)]
+        if (origCol != null) {
+          const raw = parsePrice(plainValue(row.getCell(origCol)))
+          const original = raw == null || Number.isNaN(raw) ? null : round2(raw)
+          if (after === original) continue // no se tocó en el Excel: queda el precio actual de la app
+          if (targets.some(t => current(t) !== original)) {
+            // Se editó en el Excel, pero también cambió en la app después de exportar
+            if (targets.some(t => current(t) !== after)) {
+              staleChanges.push({ field: f, before: (targets[0][f] as number | null) ?? null, after })
+            }
+            continue
+          }
+        }
+
         // Si alguna sucursal tiene otro precio, hay cambio
-        const differs = targets.some(t => (t[f] == null ? null : round2(t[f] as number)) !== after)
-        if (differs) changes.push({ field: f, before: (targets[0][f] as number | null) ?? null, after })
+        if (targets.some(t => current(t) !== after)) {
+          changes.push({ field: f, before: (targets[0][f] as number | null) ?? null, after })
+        }
       }
 
+      const productName = targets[0].product?.name || name || barcode
       const item: PriceUpdateItem | null = changes.length
-        ? { targets, name: targets[0].product?.name || name || barcode, barcode, sheet: sheet.name, row: r, changes }
+        ? { targets, name: productName, barcode, sheet: sheet.name, row: r, changes }
         : null
       seen.set(barcode, { item, values: valuesKey, sheet: sheet.name, row: r })
       if (item) plan.updates.push(item)
-      else plan.unchanged++
+      if (staleChanges.length) {
+        plan.stale.push({ targets, name: productName, barcode, sheet: sheet.name, row: r, changes: staleChanges })
+      }
+      if (!item && !staleChanges.length) plan.unchanged++
     }
   })
 
+  const created = workbook.created
+  if ((plan.hasOriginals || workbook.creator === 'BG Gestión') && created instanceof Date && !Number.isNaN(created.getTime())) {
+    plan.exportedAt = created
+  }
   plan.columnsFound = (Object.keys(PRICE_FIELD_LABELS) as PriceField[]).filter(f => columnsFound.has(f))
   return plan
 }
@@ -294,10 +343,12 @@ export async function applyPricePlan(
     for (const target of item.targets) {
       const patch: Record<string, unknown> = { updated_by: userId, version: (target.version || 1) + 1 }
       for (const c of item.changes) patch[c.field] = c.after
-      const { error } = await supabase.from('products_branch').update(patch).eq('id', target.id)
-      if (error) {
+      const { data, error } = await supabase.from('products_branch').update(patch).eq('id', target.id).select('id')
+      // Si la base no deja modificar la fila (permisos), no da error pero no devuelve nada
+      const failure = error?.message || (!data || data.length === 0 ? 'No tenés permiso para cambiar este producto' : null)
+      if (failure) {
         ok = false
-        result.failed.push({ name: item.name, error: error.message })
+        result.failed.push({ name: item.name, error: failure })
         break
       }
     }

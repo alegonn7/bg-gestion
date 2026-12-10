@@ -38,6 +38,18 @@ const PRODUCT_COLUMNS: ColumnDef[] = [
   { header: 'Estado', key: 'estado', width: 14 },
 ]
 
+/**
+ * Columnas ocultas con los precios tal como estaban al exportar. "Importar" las usa para
+ * detectar un Excel viejo: si un precio se cambió en la app después de exportar, avisa
+ * en lugar de pisarlo con el valor del archivo.
+ */
+export const ORIGINAL_PRICE_COLUMNS: ColumnDef[] = [
+  { header: 'BG:price_cost', key: 'orig_price_cost', width: 4 },
+  { header: 'BG:price_sale', key: 'orig_price_sale', width: 4 },
+  { header: 'BG:price_cost_usd', key: 'orig_price_cost_usd', width: 4 },
+  { header: 'BG:price_sale_usd', key: 'orig_price_sale_usd', width: 4 },
+]
+
 const SUMMARY_COLUMNS: ColumnDef[] = [
   { header: 'Categoría', key: 'categoria', width: 30 },
   { header: 'Productos', key: 'productos', width: 12, numFmt: '#,##0' },
@@ -189,11 +201,14 @@ function buildCategorySheet(
     views: [{ state: 'frozen', ySplit: 4, showGridLines: false }],
   })
 
-  sheet.columns = PRODUCT_COLUMNS.map(c => ({
-    key: c.key,
-    width: c.width,
-    style: c.numFmt ? { numFmt: c.numFmt } : undefined,
-  }))
+  sheet.columns = [
+    ...PRODUCT_COLUMNS.map(c => ({
+      key: c.key,
+      width: c.width,
+      style: c.numFmt ? { numFmt: c.numFmt } : undefined,
+    })),
+    ...ORIGINAL_PRICE_COLUMNS.map(c => ({ key: c.key, width: c.width, hidden: true })),
+  ]
 
   bannerRow(sheet, 1, colCount, group.name, accentArgb, { size: 15, height: 26 })
 
@@ -209,6 +224,9 @@ function buildCategorySheet(
   sheet.getRow(3).height = 6
 
   headerRowStyle(sheet, 4, PRODUCT_COLUMNS)
+  ORIGINAL_PRICE_COLUMNS.forEach((c, i) => {
+    sheet.getRow(4).getCell(colCount + 1 + i).value = c.header
+  })
 
   const sorted = [...group.products].sort((a, b) =>
     (a.product?.name || '').localeCompare(b.product?.name || '', 'es')
@@ -228,6 +246,10 @@ function buildCategorySheet(
       stock: p.stock_quantity,
       stock_min: p.stock_min,
       estado: isLow ? 'Stock bajo' : 'OK',
+      orig_price_cost: p.price_cost,
+      orig_price_sale: p.price_sale,
+      orig_price_cost_usd: p.price_cost_usd ?? null,
+      orig_price_sale_usd: p.price_sale_usd ?? null,
     })
 
     const zebraFill = isLow ? LOW_STOCK_FILL : (idx % 2 === 1 ? ZEBRA_FILL : null)

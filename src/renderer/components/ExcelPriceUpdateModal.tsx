@@ -37,6 +37,8 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
   const [isApplying, setIsApplying] = useState(false)
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null)
   const [result, setResult] = useState<ApplyResult | null>(null)
+  /** Aplicar también los precios que cambiaron en la app después de exportar */
+  const [includeStale, setIncludeStale] = useState(false)
 
   useEffect(() => {
     setWorkbook(null)
@@ -44,6 +46,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
     setResult(null)
     setProgress(null)
     setFields(new Set(['price_sale']))
+    setIncludeStale(false)
     if (!file) return
     readPriceFile(file)
       .then(setWorkbook)
@@ -60,6 +63,9 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
     ? `Sucursal ${selectedBranch.name}`
     : branchCount > 1 ? `Todas las sucursales (${branchCount})` : 'Tu sucursal'
 
+  const toApply = plan ? [...plan.updates, ...(includeStale ? plan.stale : [])] : []
+  const exportAgeDays = plan?.exportedAt ? (Date.now() - plan.exportedAt.getTime()) / 86_400_000 : null
+
   if (!file) return null
 
   const toggleField = (f: PriceField) => {
@@ -73,10 +79,10 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
 
   const handleApply = async () => {
     const { user } = useAuthStore.getState()
-    if (!plan || !user || plan.updates.length === 0) return
+    if (!plan || !user || toApply.length === 0) return
     setIsApplying(true)
     try {
-      const res = await applyPricePlan(plan.updates, user.id, (current, total) => setProgress({ current, total }))
+      const res = await applyPricePlan(toApply, user.id, (current, total) => setProgress({ current, total }))
       setResult(res)
       if (res.updated > 0) onComplete()
     } catch (err: any) {
@@ -137,6 +143,21 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
 
           {plan && !noColumns && !result && (
             <>
+              {/* Fecha del archivo */}
+              {plan.exportedAt && (
+                <div className={`rounded-lg px-3 py-2 text-sm border ${
+                  exportAgeDays != null && exportAgeDays > 2 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-gray-50 border-gray-200 text-gray-600'
+                }`}>
+                  Este Excel se exportó el <strong>{plan.exportedAt.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</strong>
+                  {exportAgeDays != null && exportAgeDays > 2 && <> (hace {Math.floor(exportAgeDays)} días). Si no es el último que bajaste, cancelá y exportá uno nuevo.</>}
+                </div>
+              )}
+              {!plan.hasOriginals && (
+                <p className="text-xs text-gray-500">
+                  Este archivo no lo generó esta versión de "Exportar Excel", así que no se puede saber si es viejo. Revisá bien la vista previa antes de confirmar.
+                </p>
+              )}
+
               {/* Qué precios actualizar */}
               <div>
                 <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase tracking-wide">Precios a actualizar</h3>
@@ -205,6 +226,35 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                 </div>
               )}
 
+              {/* Excel viejo: precios que cambiaron en la app después de exportar */}
+              {plan.stale.length > 0 && (
+                <div className="border-2 border-amber-300 bg-amber-50 rounded-lg p-3 space-y-2">
+                  <p className="text-sm font-semibold text-amber-800 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4" />
+                    {plan.stale.length} producto{plan.stale.length === 1 ? ' cambió' : 's cambiaron'} de precio en la app después de exportar este Excel
+                  </p>
+                  <p className="text-xs text-amber-800">
+                    Para no volver a un precio viejo, estos no se actualizan. Si igual querés usar el precio del Excel, tildá la opción de abajo.
+                  </p>
+                  <div className="bg-white border border-amber-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-amber-100">
+                    {plan.stale.map(item => (
+                      <div key={item.barcode} className="px-3 py-1.5">
+                        <p className="text-xs font-medium text-gray-800 truncate">{item.name}</p>
+                        {item.changes.map(c => (
+                          <p key={c.field} className="text-xs text-gray-600">
+                            {PRICE_FIELD_LABELS[c.field]}: hoy {money(c.before, c.field)} · en el Excel {money(c.after, c.field)}
+                          </p>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-sm text-amber-900 cursor-pointer">
+                    <input type="checkbox" checked={includeStale} onChange={e => setIncludeStale(e.target.checked)} className="w-4 h-4 rounded" />
+                    Usar igual el precio del Excel para estos productos
+                  </label>
+                </div>
+              )}
+
               {/* Filas que no se usan */}
               {issues.length > 0 && (
                 <div>
@@ -224,8 +274,8 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                 </div>
               )}
 
-              {plan.updates.length === 0 && issues.length === 0 && (
-                <p className="text-sm text-gray-500 text-center py-2">Todos los precios del archivo ya son iguales a los actuales.</p>
+              {plan.updates.length === 0 && plan.stale.length === 0 && issues.length === 0 && (
+                <p className="text-sm text-gray-500 text-center py-2">{plan.hasOriginals ? 'No se cambió ningún precio en el Excel.' : 'Todos los precios del archivo ya son iguales a los actuales.'}</p>
               )}
             </>
           )}
@@ -273,11 +323,11 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
           {!result && (
             <button
               onClick={handleApply}
-              disabled={!plan || plan.updates.length === 0 || isApplying}
+              disabled={toApply.length === 0 || isApplying}
               className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isApplying && <Loader2 className="w-4 h-4 animate-spin" />}
-              Actualizar {plan?.updates.length || 0} precio{plan?.updates.length === 1 ? '' : 's'}
+              Actualizar {toApply.length} precio{toApply.length === 1 ? '' : 's'}
             </button>
           )}
         </div>
