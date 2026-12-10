@@ -3,6 +3,7 @@ import type * as ExcelJS from 'exceljs'
 import { X, Loader2, CheckCircle, AlertTriangle, FileSpreadsheet, ArrowRight } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
+import { PriceChangeLine, DropsNotice, countDrops } from './PriceChangeLine'
 import {
   buildPricePlan,
   applyPricePlan,
@@ -39,6 +40,8 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
   const [result, setResult] = useState<ApplyResult | null>(null)
   /** Aplicar también los precios que cambiaron en la app después de exportar */
   const [includeStale, setIncludeStale] = useState(false)
+  /** Productos que el usuario destildó en la vista previa (por código de barras) */
+  const [excluded, setExcluded] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     setWorkbook(null)
@@ -47,6 +50,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
     setProgress(null)
     setFields(new Set(['price_sale']))
     setIncludeStale(false)
+    setExcluded(new Set())
     if (!file) return
     readPriceFile(file)
       .then(setWorkbook)
@@ -63,7 +67,19 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
     ? `Sucursal ${selectedBranch.name}`
     : branchCount > 1 ? `Todas las sucursales (${branchCount})` : 'Tu sucursal'
 
-  const toApply = plan ? [...plan.updates, ...(includeStale ? plan.stale : [])] : []
+  const toApply = plan
+    ? [...plan.updates.filter(u => !excluded.has(u.barcode)), ...(includeStale ? plan.stale : [])]
+    : []
+  const allIncluded = excluded.size === 0
+  const toggleExcluded = (barcode: string) => {
+    setExcluded(prev => {
+      const next = new Set(prev)
+      if (next.has(barcode)) next.delete(barcode)
+      else next.add(barcode)
+      return next
+    })
+  }
+  const drops = countDrops(toApply.flatMap(u => u.changes))
   const exportAgeDays = plan?.exportedAt ? (Date.now() - plan.exportedAt.getTime()) / 86_400_000 : null
 
   if (!file) return null
@@ -200,10 +216,29 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
               {/* Vista previa */}
               {plan.updates.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase tracking-wide">Vista previa</h3>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Vista previa</h3>
+                    {excluded.size > 0 && (
+                      <button onClick={() => setExcluded(new Set())} className="text-xs font-medium text-blue-600 hover:text-blue-800">
+                        Volver a tildar todos
+                      </button>
+                    )}
+                  </div>
+                  <div className="mb-2"><DropsNotice count={drops} /></div>
                   <div className="border border-gray-200 rounded-lg max-h-72 overflow-y-auto divide-y divide-gray-100">
                     {plan.updates.map(item => (
-                      <div key={item.barcode} className="px-3 py-2">
+                      <label
+                        key={item.barcode}
+                        className={`flex items-start gap-3 px-3 py-2 cursor-pointer ${excluded.has(item.barcode) ? 'opacity-50' : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={!excluded.has(item.barcode)}
+                          onChange={() => toggleExcluded(item.barcode)}
+                          className="w-4 h-4 mt-0.5 rounded border-gray-300 text-blue-600 flex-shrink-0"
+                          title="Destildá para no cambiar este producto"
+                        />
+                        <div className="flex-1 min-w-0">
                         <div className="flex items-baseline justify-between gap-2">
                           <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
                           <p className="text-xs text-gray-400 flex-shrink-0">
@@ -211,16 +246,10 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                           </p>
                         </div>
                         {item.changes.map(c => (
-                          <p key={c.field} className="text-xs text-gray-600 flex items-center gap-1.5 flex-wrap">
-                            <span className="text-gray-400">{PRICE_FIELD_LABELS[c.field]}:</span>
-                            <span className="line-through text-gray-400">{money(c.before, c.field)}</span>
-                            <ArrowRight className="w-3 h-3 text-gray-400" />
-                            <span className={`font-semibold ${c.before != null && c.after < c.before ? 'text-red-600' : 'text-green-700'}`}>
-                              {money(c.after, c.field)}
-                            </span>
-                          </p>
+                          <PriceChangeLine key={c.field} change={c} />
                         ))}
-                      </div>
+                        </div>
+                      </label>
                     ))}
                   </div>
                 </div>
@@ -327,7 +356,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
               className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isApplying && <Loader2 className="w-4 h-4 animate-spin" />}
-              Actualizar {toApply.length} precio{toApply.length === 1 ? '' : 's'}
+              {allIncluded ? `Aplicar todo (${toApply.length})` : `Aplicar ${toApply.length} seleccionado${toApply.length === 1 ? '' : 's'}`}
             </button>
           )}
         </div>

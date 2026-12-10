@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Search, Loader2, CheckCircle, ArrowRight, ArrowLeft, RotateCcw } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
+import { PriceChangeLine, DropBadge, DropsNotice, countDrops } from './PriceChangeLine'
 import {
   applyPricePlan,
   parsePrice,
@@ -173,6 +174,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
           <p className="text-sm text-gray-600">
             Revisá los cambios. Se guardan solo los precios: el stock no se toca.
           </p>
+          <DropsNotice count={countDrops(updates.flatMap(u => u.changes))} />
           <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
             {updates.map(item => (
               <div key={item.targets[0].id} className="px-3 py-2">
@@ -183,14 +185,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
                   </p>
                 </div>
                 {item.changes.map(c => (
-                  <p key={c.field} className="text-xs text-gray-600 flex items-center gap-1.5 flex-wrap">
-                    <span className="text-gray-400">{PRICE_FIELD_LABELS[c.field]}:</span>
-                    <span className="line-through text-gray-400">{money(c.before, c.field)}</span>
-                    <ArrowRight className="w-3 h-3 text-gray-400" />
-                    <span className={`font-semibold ${c.before != null && c.after < c.before ? 'text-red-600' : 'text-green-700'}`}>
-                      {money(c.after, c.field)}
-                    </span>
-                  </p>
+                          <PriceChangeLine key={c.field} change={c} />
                 ))}
               </div>
             ))}
@@ -218,7 +213,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
             className="flex items-center justify-center gap-2 px-4 md:px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium transition"
           >
             {isSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-            Guardar {changeCount} precio{changeCount === 1 ? '' : 's'}
+            Aplicar todo ({changeCount})
           </button>
         </div>
       </>
@@ -314,7 +309,8 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
                 <span className="flex-1 md:flex-none md:w-32 text-sm text-gray-500 md:text-right">
                   <span className="md:hidden block text-xs text-gray-400">{FIELD_TABS[field]} actual</span><span className="whitespace-nowrap">{money(current, field)}</span>
                 </span>
-                <div className="relative w-36">
+                <div className="w-36 flex flex-col items-end gap-1">
+                <div className="relative w-full">
                   <input
                     ref={el => { if (el) inputsRef.current.set(p.id, el); else inputsRef.current.delete(p.id) }}
                     type="text"
@@ -341,6 +337,11 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
                       <RotateCcw className="w-3.5 h-3.5" />
                     </button>
                   )}
+                </div>
+                {changed && (() => {
+                  const c = updates.find(u => u.targets[0].id === p.id)?.changes.find(ch => ch.field === field)
+                  return c ? <DropBadge before={c.before} after={c.after} /> : null
+                })()}
                 </div>
               </div>
             )
