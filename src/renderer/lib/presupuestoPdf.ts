@@ -18,12 +18,12 @@ export interface EmisorPresupuesto {
 }
 
 type RGB = [number, number, number]
-const TINTA: RGB = [17, 24, 39]        // gray-900
-const SUAVE: RGB = [107, 114, 128]     // gray-500
-const LINEA: RGB = [229, 231, 235]     // gray-200
-const FONDO: RGB = [243, 244, 246]     // gray-100
-const ACENTO: RGB = [30, 58, 138]      // blue-900
-const ACENTO_CLARO: RGB = [239, 246, 255] // blue-50
+// Blanco y negro, como un presupuesto comercial clásico: texto negro, grises para lo secundario
+// y líneas finas. Imprime bien en cualquier impresora.
+const TINTA: RGB = [0, 0, 0]
+const SUAVE: RGB = [90, 90, 90]
+const LINEA: RGB = [190, 190, 190]
+const FONDO: RGB = [235, 235, 235]
 
 const M = 15            // margen
 const ANCHO = 210 - 2 * M
@@ -45,11 +45,23 @@ const COL = {
 }
 const ANCHO_DESCRIPCION = COL.cantidadFin - 14 - COL.descripcion
 
-function encabezado(doc: jsPDF, e: EmisorPresupuesto, p: Presupuesto): number {
-  // Franja de color arriba de todo
-  relleno(doc, ACENTO)
-  doc.rect(0, 0, 210, 4, 'F')
+// El logo se achica antes de meterlo en el PDF: una foto grande haría un archivo pesado para
+// mandar por WhatsApp. 300 px alcanzan para el tamaño en que se imprime.
+function logoLiviano(img: HTMLImageElement, w: number, h: number): HTMLImageElement | HTMLCanvasElement {
+  const escala = Math.min(1, 300 / Math.max(w, h))
+  if (escala >= 1) return img
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * escala)
+    canvas.height = Math.round(h * escala)
+    canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas
+  } catch {
+    return img
+  }
+}
 
+function encabezado(doc: jsPDF, e: EmisorPresupuesto, p: Presupuesto): number {
   // Emisor (izquierda): logo, nombre y datos
   let y = 16
   let xTexto = M
@@ -60,7 +72,7 @@ function encabezado(doc: jsPDF, e: EmisorPresupuesto, p: Presupuesto): number {
       const escala = Math.min(34 / w, 22 / h)
       const lw = w * escala
       const lh = h * escala
-      doc.addImage(e.logo, 'PNG', M, 12, lw, lh)
+      doc.addImage(logoLiviano(e.logo, w, h), 'PNG', M, 12, lw, lh, undefined, 'FAST')
       xTexto = M + lw + 5
       y = 12 + Math.min(lh, 22) / 2 - 2
     } catch {
@@ -96,29 +108,30 @@ function encabezado(doc: jsPDF, e: EmisorPresupuesto, p: Presupuesto): number {
 
   // Título y datos del presupuesto (derecha)
   const xDer = M + ANCHO
-  color(doc, ACENTO)
+  color(doc, TINTA)
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(22)
+  doc.setFontSize(20)
   doc.text('PRESUPUESTO', xDer, 20, { align: 'right' })
 
-  relleno(doc, ACENTO_CLARO)
-  doc.roundedRect(xDer - 66, 24, 66, 20, 2, 2, 'F')
-  const fila = (etiqueta: string, valor: string, yy: number, destacar = false) => {
+  trazo(doc, TINTA)
+  doc.setLineWidth(0.3)
+  doc.rect(xDer - 66, 24, 66, 20)
+  const fila = (etiqueta: string, valor: string, yy: number) => {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8.5)
     color(doc, SUAVE)
     doc.text(etiqueta, xDer - 62, yy)
     doc.setFont('helvetica', 'bold')
-    color(doc, destacar ? ACENTO : TINTA)
+    color(doc, TINTA)
     doc.text(valor, xDer - 4, yy, { align: 'right' })
   }
   fila('Número', numeroPresupuesto(p.numero), 30)
   fila('Fecha', fechaCorta(p.fecha), 35)
-  fila('Válido hasta', fechaCorta(p.valido_hasta), 40, true)
+  fila('Válido hasta', fechaCorta(p.valido_hasta), 40)
 
   // Cliente
   let yc = Math.max(finEmisor, 46) + 6
-  trazo(doc, LINEA)
+  trazo(doc, TINTA)
   doc.setLineWidth(0.3)
   doc.line(M, yc, M + ANCHO, yc)
   yc += 7
@@ -149,11 +162,13 @@ function encabezado(doc: jsPDF, e: EmisorPresupuesto, p: Presupuesto): number {
 }
 
 function cabeceraDetalle(doc: jsPDF, y: number): number {
-  relleno(doc, ACENTO)
-  doc.rect(M, y, ANCHO, 8, 'F')
+  relleno(doc, FONDO)
+  trazo(doc, TINTA)
+  doc.setLineWidth(0.3)
+  doc.rect(M, y, ANCHO, 8, 'FD')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(8)
-  doc.setTextColor(255, 255, 255)
+  color(doc, TINTA)
   doc.text('CÓDIGO', COL.codigo, y + 5.3)
   doc.text('DESCRIPCIÓN', COL.descripcion, y + 5.3)
   doc.text('CANT.', COL.cantidadFin, y + 5.3, { align: 'right' })
@@ -163,13 +178,10 @@ function cabeceraDetalle(doc: jsPDF, y: number): number {
 }
 
 function encabezadoContinuacion(doc: jsPDF, e: EmisorPresupuesto, p: Presupuesto): number {
-  relleno(doc, ACENTO)
-  doc.rect(0, 0, 210, 4, 'F')
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(10)
   color(doc, TINTA)
   doc.text(e.nombre, M, 14)
-  color(doc, ACENTO)
   doc.text(`Presupuesto ${numeroPresupuesto(p.numero)} (continuación)`, M + ANCHO, 14, { align: 'right' })
   return 22
 }
@@ -203,9 +215,10 @@ export function crearPresupuestoPdf(e: EmisorPresupuesto, p: Presupuesto): jsPDF
       doc.addPage()
       y = cabeceraDetalle(doc, encabezadoContinuacion(doc, e, p))
     }
-    if (i % 2 === 1) {
-      relleno(doc, FONDO)
-      doc.rect(M, y, ANCHO, alto, 'F')
+    if (i > 0) {
+      trazo(doc, LINEA)
+      doc.setLineWidth(0.2)
+      doc.line(M, y, M + ANCHO, y)
     }
     const base = y + 5.2
     doc.setFont('helvetica', 'normal')
@@ -217,11 +230,10 @@ export function crearPresupuestoPdf(e: EmisorPresupuesto, p: Presupuesto): jsPDF
     doc.text(descripcion, COL.descripcion, base)
     doc.text(cantidad(item.cantidad), COL.cantidadFin, base, { align: 'right' })
     doc.text(formatoMonto(item.precio, p.price_mode), COL.precioFin, base, { align: 'right' })
-    doc.setFont('helvetica', 'bold')
     doc.text(formatoMonto(item.subtotal, p.price_mode), COL.importeFin, base, { align: 'right' })
     y += alto
   })
-  trazo(doc, LINEA)
+  trazo(doc, TINTA)
   doc.setLineWidth(0.3)
   doc.line(M, y, M + ANCHO, y)
 
@@ -256,20 +268,22 @@ export function crearPresupuestoPdf(e: EmisorPresupuesto, p: Presupuesto): jsPDF
     filaTotal('Descuento', `- ${formatoMonto(p.descuento, p.price_mode)}`, yt)
   }
   yt += 4
-  relleno(doc, ACENTO)
-  doc.roundedRect(xTot, yt, 72, 12, 1.5, 1.5, 'F')
+  trazo(doc, TINTA)
+  doc.setLineWidth(0.3)
+  doc.rect(xTot, yt, 72, 11)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(10)
-  doc.setTextColor(255, 255, 255)
-  doc.text('TOTAL', xTot + 4, yt + 7.8)
-  doc.setFontSize(13)
-  doc.text(formatoMonto(p.total, p.price_mode), M + ANCHO - 4, yt + 8, { align: 'right' })
-  const finTotales = yt + 12
+  color(doc, TINTA)
+  doc.text('TOTAL', xTot + 4, yt + 7.2)
+  doc.setFontSize(12)
+  doc.text(formatoMonto(p.total, p.price_mode), M + ANCHO - 4, yt + 7.4, { align: 'right' })
+  const finTotales = yt + 11
 
   let finObs = y
   if (obs.length) {
-    relleno(doc, FONDO)
-    doc.roundedRect(M, y, 104, altoObs, 1.5, 1.5, 'F')
+    trazo(doc, LINEA)
+    doc.setLineWidth(0.3)
+    doc.rect(M, y, 104, altoObs)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(7.5)
     color(doc, SUAVE)
