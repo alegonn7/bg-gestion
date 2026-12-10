@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Search, Loader2, CheckCircle, ArrowRight, ArrowLeft, RotateCcw } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
-import { PriceChangeLine, DropBadge, DropsNotice, countDrops } from './PriceChangeLine'
+import { PriceChangeLine, DropBadge, DropsNotice, countDrops, ConfirmDropsDialog } from './PriceChangeLine'
 import {
   applyPricePlan,
   parsePrice,
@@ -57,6 +57,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
   const [isSaving, setIsSaving] = useState(false)
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null)
   const [result, setResult] = useState<ApplyResult | null>(null)
+  const [confirmDrops, setConfirmDrops] = useState(false)
   const inputsRef = useRef<Map<string, HTMLInputElement>>(new Map())
 
   const showBranch = useMemo(() => new Set(products.map(p => p.branch_id)).size > 1, [products])
@@ -124,7 +125,16 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
     el?.select()
   }
 
+  const drops = countDrops(updates.flatMap(u => u.changes))
+
+  /** Si hay precios que bajan, primero pregunta "¿Estás seguro?" */
+  const handleSaveClick = () => {
+    if (drops > 0) setConfirmDrops(true)
+    else handleSave()
+  }
+
   const handleSave = async () => {
+    setConfirmDrops(false)
     const { user } = useAuthStore.getState()
     if (!user || updates.length === 0) return
     setIsSaving(true)
@@ -174,7 +184,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
           <p className="text-sm text-gray-600">
             Revisá los cambios. Se guardan solo los precios: el stock no se toca.
           </p>
-          <DropsNotice count={countDrops(updates.flatMap(u => u.changes))} />
+          <DropsNotice count={drops} />
           <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
             {updates.map(item => (
               <div key={item.targets[0].id} className="px-3 py-2">
@@ -208,7 +218,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
             <ArrowLeft className="w-4 h-4" /> Volver a editar
           </button>
           <button
-            onClick={handleSave}
+            onClick={handleSaveClick}
             disabled={isSaving}
             className="flex items-center justify-center gap-2 px-4 md:px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium transition"
           >
@@ -216,6 +226,9 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
             Aplicar todo ({changeCount})
           </button>
         </div>
+        {confirmDrops && (
+          <ConfirmDropsDialog count={drops} total={changeCount} onConfirm={handleSave} onCancel={() => setConfirmDrops(false)} />
+        )}
       </>
     )
   }

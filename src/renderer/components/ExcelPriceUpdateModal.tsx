@@ -3,7 +3,7 @@ import type * as ExcelJS from 'exceljs'
 import { X, Loader2, CheckCircle, AlertTriangle, FileSpreadsheet, ArrowRight } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
-import { PriceChangeLine, DropsNotice, countDrops } from './PriceChangeLine'
+import { PriceChangeLine, DropsNotice, countDrops, ConfirmDropsDialog } from './PriceChangeLine'
 import {
   buildPricePlan,
   applyPricePlan,
@@ -42,6 +42,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
   const [includeStale, setIncludeStale] = useState(false)
   /** Productos que el usuario destildó en la vista previa (por código de barras) */
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
+  const [confirmDrops, setConfirmDrops] = useState(false)
 
   useEffect(() => {
     setWorkbook(null)
@@ -93,7 +94,14 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
     })
   }
 
+  /** Si hay precios que bajan, primero pregunta "¿Estás seguro?" */
+  const handleApplyClick = () => {
+    if (drops > 0) setConfirmDrops(true)
+    else handleApply()
+  }
+
   const handleApply = async () => {
+    setConfirmDrops(false)
     const { user } = useAuthStore.getState()
     if (!plan || !user || toApply.length === 0) return
     setIsApplying(true)
@@ -351,7 +359,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
           </button>
           {!result && (
             <button
-              onClick={handleApply}
+              onClick={handleApplyClick}
               disabled={toApply.length === 0 || isApplying}
               className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -361,6 +369,9 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
           )}
         </div>
       </div>
+      {confirmDrops && (
+        <ConfirmDropsDialog count={drops} total={toApply.length} onConfirm={handleApply} onCancel={() => setConfirmDrops(false)} />
+      )}
     </div>
   )
 }

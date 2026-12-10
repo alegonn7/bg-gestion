@@ -64,3 +64,49 @@ export function DropsNotice({ count }: { count: number }) {
     </div>
   )
 }
+
+/** Cartel "¿Estás seguro?" antes de aplicar cuando hay precios que bajan */
+export function ConfirmDropsDialog({
+  count,
+  total,
+  onConfirm,
+  onCancel,
+}: {
+  count: number
+  total: number
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4">
+      <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-gray-900">¿Estás seguro?</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              Tenés <strong>{count} precio{count === 1 ? '' : 's'}</strong> que {count === 1 ? 'baja' : 'bajan'}.
+              Revisá que no haya un error de tipeo antes de aplicar los {total} cambio{total === 1 ? '' : 's'}.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium transition"
+          >
+            Volver a revisar
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition"
+          >
+            Sí, aplicar
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
