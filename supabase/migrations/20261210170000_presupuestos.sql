@@ -84,7 +84,8 @@ BEGIN
 
   IF NEW.estado = 'vendido' THEN
     IF NEW.sale_id IS NULL OR NOT EXISTS (
-      SELECT 1 FROM public.sales s WHERE s.id = NEW.sale_id AND s.organization_id = OLD.organization_id
+      SELECT 1 FROM public.sales s JOIN public.branches b ON b.id = s.branch_id
+       WHERE s.id = NEW.sale_id AND b.organization_id = OLD.organization_id
     ) THEN
       RAISE EXCEPTION 'La venta del presupuesto no es válida';
     END IF;
