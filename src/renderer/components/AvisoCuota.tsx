@@ -16,7 +16,12 @@ export default function AvisoCuota({ onPagar }: { onPagar: () => void }) {
   let texto: string | null = null
   let grave = false
 
-  if (tieneDebito(sub)) {
+  if (sub.baja_solicitada_at) {
+    const dias = diasParaVencer(sub.pagado_hasta)
+    if (dias != null && dias >= 0 && dias <= DIAS_AVISO) {
+      texto = `Cancelaste la suscripción: la cuenta funciona hasta el ${formatFechaCuota(sub.pagado_hasta)}. Si querés seguir, pagá un mes.`
+    }
+  } else if (tieneDebito(sub)) {
     if (estado === 'past_due') {
       texto = 'Mercado Pago no pudo cobrar el débito automático de tu cuota. Revisá tu tarjeta para que no se suspenda la cuenta.'
       grave = true

@@ -18,6 +18,8 @@ export interface SuscripcionCuota {
   current_amount: number
   pagado_hasta: string | null
   gestion_externa: boolean
+  /** El cliente canceló la suscripción: sigue hasta pagado_hasta y después se suspende */
+  baja_solicitada_at: string | null
   mp_preapproval_id: string | null
   mp_plan_id: string | null
   mp_status: string | null
@@ -57,7 +59,8 @@ interface CuotaState {
   pagarMes: () => Promise<void>
   /** Abre Mercado Pago para adherirse al débito automático (solo el dueño) */
   activarDebito: () => Promise<{ diasGratis: number }>
-  cancelarDebito: () => Promise<void>
+  /** Da de baja la suscripción (solo el dueño): sigue hasta lo pagado y después se suspende */
+  cancelarSuscripcion: () => Promise<{ activaHasta: string | null; estado: string | null }>
   /** Relee los pagos en Mercado Pago (al volver de pagar). Devuelve el estado de la cuenta. */
   confirmar: () => Promise<{ estado: string | null; pagadoHasta: string | null } | null>
 }
@@ -158,7 +161,7 @@ export const useCuotaStore = create<CuotaState>((set, get) => ({
     const [{ data: sub }, { data: pagos }] = await Promise.all([
       supabase
         .from('platform_subscriptions')
-        .select('id, product, plan, full_amount, current_amount, pagado_hasta, gestion_externa, mp_preapproval_id, mp_plan_id, mp_status, cancelled_at, next_payment_date')
+        .select('id, product, plan, full_amount, current_amount, pagado_hasta, gestion_externa, baja_solicitada_at, mp_preapproval_id, mp_plan_id, mp_status, cancelled_at, next_payment_date')
         .eq('organization_id', organizationId)
         .maybeSingle(),
       supabase
@@ -191,8 +194,9 @@ export const useCuotaStore = create<CuotaState>((set, get) => ({
     return { diasGratis: r.diasGratis ?? 0 }
   },
 
-  cancelarDebito: async () => {
-    await llamarFuncion('cancelar-suscripcion', {})
+  cancelarSuscripcion: async () => {
+    const r = await llamarFuncion<{ activaHasta: string | null; estado: string | null }>('cancelar-suscripcion', {})
+    return { activaHasta: r.activaHasta ?? null, estado: r.estado ?? null }
   },
 
   confirmar: async () => {

@@ -39,6 +39,7 @@ Deno.serve(async (req) => {
       "id, organization_id, product, plan, full_amount, mp_preapproval_id, mp_plan_id, mp_status, cancelled_at, pagado_hasta, gestion_externa, link_referencia, link_creado_at, contact_name, contact_email, recordatorio_clave, organizations!inner(name, subscription_status)",
     )
     .eq("gestion_externa", false)
+    .is("baja_solicitada_at", null)
     .not("pagado_hasta", "is", null)
   if (error) {
     console.error("recordatorios-cuota: no se pudieron leer las suscripciones", error)
@@ -141,7 +142,6 @@ async function recordar(
             `<p style="color:#6b6b6b; font-size:13px;">Podés pagar con tarjeta, dinero en cuenta o en efectivo (Rapipago o Pago Fácil).</p>`
           : "") +
         `<p>También podés pagar o activar el débito automático desde <strong>Mi suscripción</strong>, ${dondePagar(sub)}.</p>` +
-        `<p>¿Ya pagaste por transferencia? Respondé este mail con el comprobante.</p>` +
         `<p style="color:#6b6b6b;">Binary Goats</p>` +
         `</div>`,
     })

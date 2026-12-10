@@ -31,7 +31,11 @@ ALTER TABLE public.platform_subscriptions
   ADD COLUMN IF NOT EXISTS link_referencia text,
   ADD COLUMN IF NOT EXISTS link_creado_at timestamptz,
   -- Último recordatorio mandado por mail ("{fecha de vencimiento}:{etapa}"), para no repetirlo.
-  ADD COLUMN IF NOT EXISTS recordatorio_clave text;
+  ADD COLUMN IF NOT EXISTS recordatorio_clave text,
+  -- El cliente dio de baja la suscripción desde la app (botón "Cancelar suscripción"). La cuenta
+  -- sigue hasta pagado_hasta (organizations.subscription_ends_at) y después se suspende, sin
+  -- recordatorios. Un pago nuevo (link o manual) la vuelve a dar de alta.
+  ADD COLUMN IF NOT EXISTS baja_solicitada_at timestamptz;
 
 -- 2. platform_payments: además de los cobros del débito automático, los pagos por link y los
 --    manuales. Los que no son del débito no tienen mp_authorized_payment_id.
@@ -95,10 +99,12 @@ BEGIN
   WHERE id = NEW.subscription_id;
 
   IF NEW.metodo <> 'debito_automatico' AND v_hasta > now() THEN
-    UPDATE platform_subscriptions SET past_due_since = NULL WHERE id = NEW.subscription_id;
+    -- Pagar de nuevo anula una baja pedida desde la app.
+    UPDATE platform_subscriptions SET past_due_since = NULL, baja_solicitada_at = NULL WHERE id = NEW.subscription_id;
     UPDATE organizations
     SET subscription_status = 'active', subscription_ends_at = NULL, updated_at = now()
-    WHERE id = NEW.organization_id AND subscription_status IN ('past_due', 'suspended');
+    WHERE id = NEW.organization_id
+      AND (subscription_status IN ('past_due', 'suspended') OR subscription_ends_at IS NOT NULL);
   END IF;
 
   RETURN NEW;

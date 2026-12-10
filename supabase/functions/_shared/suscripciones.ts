@@ -440,7 +440,7 @@ export async function sincronizarSuscripcion(
       // de quedar suspendido. Vuelve a active y deja de tener fecha de corte.
       const { data: reactivada } = await admin
         .from("platform_subscriptions")
-        .update({ cancelled_at: null, past_due_since: null })
+        .update({ cancelled_at: null, past_due_since: null, baja_solicitada_at: null })
         .eq("id", sub.id)
         .not("cancelled_at", "is", null)
         .select("id")
