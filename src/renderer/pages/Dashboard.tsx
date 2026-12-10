@@ -2,7 +2,7 @@ import SuppliersPage from './Suppliers'
 import { useAuthStore } from '@/store/auth'
 import { useReportsStore } from '@/store/reports'
 import { useSalesStore } from '@/store/sales'
-import { Package, LayoutDashboard, Building2, Users, Settings, LogOut, BarChart3, BookOpen, CreditCard, Receipt, ChevronLeft, ChevronRight, Menu, X, AlertTriangle, TrendingUp, DollarSign, ShoppingCart, ArrowUp, ArrowDown, Wallet, ScanLine, FileText, Sparkles, Calculator, WifiOff, Truck } from 'lucide-react'
+import { Package, LayoutDashboard, Building2, Users, Settings, LogOut, BarChart3, BookOpen, CreditCard, Receipt, ChevronLeft, ChevronRight, Menu, X, AlertTriangle, TrendingUp, DollarSign, ShoppingCart, ArrowUp, ArrowDown, Wallet, ScanLine, FileText, Sparkles, Calculator, WifiOff, Truck, FileSignature } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
 import Products from './Products'
 import MasterCatalog from './MasterCatalog'
@@ -18,6 +18,7 @@ import FiscalPage from './FiscalPage'
 import ExtrasPage from './Extras'
 import AccountingPage from './Accounting'
 import RemitosPage from './Remitos'
+import PresupuestosPage from './Presupuestos'
 import OfflineBanner from '@/components/OfflineBanner'
 import { useNetworkStore } from '@/store/network'
 import { useProductsStore } from '@/store/products'
@@ -27,7 +28,7 @@ import { useDollarStore } from '@/store/dollar'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import logoImg from '@/assets/logo.png'
 
-type Page = 'dashboard' | 'products' | 'master-catalog' | 'branches' | 'users' | 'reports' | 'pos' | 'sales-history' | 'settings' | 'cash-register' | 'scanner' | 'suppliers' | 'fiscal' | 'extras' | 'accounting' | 'remitos'
+type Page = 'dashboard' | 'products' | 'master-catalog' | 'branches' | 'users' | 'reports' | 'pos' | 'sales-history' | 'settings' | 'cash-register' | 'scanner' | 'suppliers' | 'fiscal' | 'extras' | 'accounting' | 'remitos' | 'presupuestos'
 
 /** Secciones que funcionan con la caché local, sin internet */
 const OFFLINE_PAGES: Page[] = ['products', 'scanner']
@@ -76,6 +77,7 @@ export default function Dashboard() {
     { id: 'dashboard' as Page, label: 'Dashboard', icon: LayoutDashboard },
     { id: 'pos' as Page, label: 'Punto de Venta', icon: CreditCard, roles: ['owner', 'admin', 'manager', 'employee'] },
     { id: 'sales-history' as Page, label: 'Historial de Ventas', icon: Receipt, roles: ['owner', 'admin', 'manager', 'employee'] },
+    { id: 'presupuestos' as Page, label: 'Presupuestos', icon: FileSignature, roles: ['owner', 'admin', 'manager', 'employee'] },
     { id: 'cash-register' as Page, label: 'Arqueo de Caja', icon: Wallet, roles: ['owner', 'admin', 'manager'] },
     { id: 'scanner' as Page, label: 'Escáner', icon: ScanLine, roles: ['owner', 'admin', 'manager', 'employee'] },
     { id: 'products' as Page, label: 'Productos', icon: Package, stockBadge: true },
@@ -123,6 +125,8 @@ export default function Dashboard() {
         return <FiscalPage />
       case 'accounting':
         return <AccountingPage />
+      case 'presupuestos':
+        return <PresupuestosPage onIrAPuntoDeVenta={() => setCurrentPage('pos')} />
       case 'remitos':
         return <RemitosPage />
       case 'extras':

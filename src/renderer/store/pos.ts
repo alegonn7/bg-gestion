@@ -51,6 +51,20 @@ export interface CartItem {
   product: Product
   quantity: number
   subtotal: number
+  /** Precio fijo por unidad (el del presupuesto que se está vendiendo). Sin él, se usa el de la lista. */
+  unitPrice?: number
+}
+
+/** Precio por unidad de un ítem del carrito: el del presupuesto si lo tiene, si no el de la lista */
+export function cartItemUnitPrice(item: CartItem, mode: PriceMode, blueRate?: number | null): number {
+  return item.unitPrice ?? getEffectivePrice(item.product, mode, blueRate)
+}
+
+/** Presupuesto que se está pasando a venta: al cobrar queda vinculado a la venta */
+export interface PresupuestoEnCarrito {
+  id: string
+  numero: number
+  cliente: string
 }
 
 interface POSState {
@@ -62,6 +76,10 @@ interface POSState {
   error: string | null
   /** Id propio de la venta en curso. Se reutiliza si hay que reintentar, para no duplicar. */
   pendingSaleId: string | null
+  /** Presupuesto cargado en el carrito (Pasar a venta) */
+  presupuesto: PresupuestoEnCarrito | null
+  /** El Punto de Venta vacía el carrito al abrirse; esto lo evita una vez (carrito armado desde Presupuestos) */
+  conservarCarrito: boolean
 
   addToCart: (product: Product, quantity?: number) => boolean
   removeFromCart: (productId: string) => void
@@ -69,6 +87,13 @@ interface POSState {
   clearCart: () => void
   setDiscount: (value: number, type: 'amount' | 'percentage') => void
   setPriceMode: (mode: PriceMode) => void
+  /** Reemplaza el carrito por los productos de un presupuesto, con sus precios */
+  loadPresupuesto: (
+    presupuesto: PresupuestoEnCarrito | null,
+    items: { product: Product; quantity: number; unitPrice?: number }[],
+    priceMode: PriceMode,
+    discount: number,
+  ) => void
   
   getSubtotal: () => number
   getDiscountAmount: () => number
@@ -92,6 +117,8 @@ export const usePOSStore = create<POSState>((set, get) => ({
   isProcessing: false,
   error: null,
   pendingSaleId: null,
+  presupuesto: null,
+  conservarCarrito: false,
 
   /**
    * Agrega un producto al carrito solo si hay stock suficiente.
@@ -99,8 +126,8 @@ export const usePOSStore = create<POSState>((set, get) => ({
    */
   addToCart: (product, quantity = 1) => {
     const { items, priceMode } = get()
-    const unitPrice = getEffectivePrice(product, priceMode)
     const existingItem = items.find(item => item.product.id === product.id)
+    const unitPrice = existingItem ? cartItemUnitPrice(existingItem, priceMode) : getEffectivePrice(product, priceMode)
     const currentQty = existingItem ? existingItem.quantity : 0
     const newQty = currentQty + quantity
     if (newQty > product.stock_quantity) {
@@ -138,14 +165,14 @@ export const usePOSStore = create<POSState>((set, get) => ({
     set({
       items: get().items.map(item =>
         item.product.id === productId
-          ? { ...item, quantity, subtotal: quantity * getEffectivePrice(item.product, priceMode) }
+          ? { ...item, quantity, subtotal: quantity * cartItemUnitPrice(item, priceMode) }
           : item
       )
     })
   },
 
   clearCart: () => {
-    set({ items: [], discount: 0, discountType: 'amount', error: null, pendingSaleId: null })
+    set({ items: [], discount: 0, discountType: 'amount', error: null, pendingSaleId: null, presupuesto: null })
   },
 
   setDiscount: (value, type) => {
@@ -154,13 +181,32 @@ export const usePOSStore = create<POSState>((set, get) => ({
 
   setPriceMode: (mode) => {
     const { items } = get()
-    // Recalcular todos los subtotales con el nuevo modo y blueRate efectivo
+    // Recalcular todos los subtotales con el nuevo modo y blueRate efectivo. Los precios de un
+    // presupuesto están en la moneda en que se cotizó: al cambiar de moneda se vuelve a la lista.
     set({
       priceMode: mode,
-      items: items.map(item => ({
-        ...item,
-        subtotal: item.quantity * getEffectivePrice(item.product, mode)
-      }))
+      items: items.map(item => {
+        const { unitPrice: _fijo, ...rest } = item
+        return { ...rest, subtotal: item.quantity * getEffectivePrice(item.product, mode) }
+      })
+    })
+  },
+
+  loadPresupuesto: (presupuesto, items, priceMode, discount) => {
+    set({
+      presupuesto,
+      priceMode,
+      items: items.map(i => ({
+        product: i.product,
+        quantity: i.quantity,
+        ...(i.unitPrice != null ? { unitPrice: i.unitPrice } : {}),
+        subtotal: i.quantity * (i.unitPrice ?? getEffectivePrice(i.product, priceMode)),
+      })),
+      discount,
+      discountType: 'amount',
+      error: null,
+      pendingSaleId: null,
+      conservarCarrito: true,
     })
   },
 
@@ -232,7 +278,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
     const saleItems = items.map(item => ({
       product_branch_id: item.product.id,
       quantity: item.quantity,
-      price: toArs(getEffectivePrice(item.product, priceMode)),
+      price: toArs(cartItemUnitPrice(item, priceMode)),
       cost: item.product.price_cost,
       subtotal: toArs(item.subtotal),
     }))
@@ -271,6 +317,16 @@ export const usePOSStore = create<POSState>((set, get) => ({
       if (error) throw error
 
       const saleId = Array.isArray(data) ? data[0]?.id : data?.id
+      // Si se estaba vendiendo un presupuesto, queda vinculado a esta venta. Si falla (por
+      // ejemplo, se cortó internet justo después) la venta ya está hecha: no se frena el cobro.
+      const presupuesto = get().presupuesto
+      if (presupuesto && saleId) {
+        const { error: errPresupuesto } = await supabase
+          .from('presupuestos')
+          .update({ estado: 'vendido', sale_id: saleId })
+          .eq('id', presupuesto.id)
+        if (errPresupuesto) console.warn('No se pudo marcar el presupuesto como vendido:', errPresupuesto)
+      }
       clearCart()
       set({ isProcessing: false, pendingSaleId: null })
       return { success: true, saleId }
