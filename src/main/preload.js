@@ -49,6 +49,6 @@ contextBridge.exposeInMainWorld('electron', {
   // Un archivo suelto (se propone guardarlo en Descargas)
   guardarArchivo: (nombre, base64) => ipcRenderer.invoke('guardar-archivo', { nombre, base64 }),
 
-  // Abrir una página de ARCA en el navegador
+  // Abrir una página de ARCA, Mercado Pago o WhatsApp en el navegador
   abrirEnlace: (url) => ipcRenderer.invoke('abrir-enlace', url),
 });

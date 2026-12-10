@@ -5,9 +5,13 @@ import { useNetworkStore } from '@/store/network'
 import Login from '@/pages/Login'
 import Dashboard from '@/pages/Dashboard'
 import { SupportBanner, SupportOrgPicker } from '@/components/SupportMode'
+import CuentaSuspendida from '@/components/CuentaSuspendida'
+import { useCuotaSync } from '@/hooks/useCuotaSync'
 
 function App() {
-  const { isAuthenticated, isLoading, checkAuth, setDeviceId, isSupport, supportNeedsOrg } = useAuthStore()
+  const { isAuthenticated, isLoading, checkAuth, setDeviceId, isSupport, supportNeedsOrg, cuentaSuspendida } = useAuthStore()
+  // Estado de la cuota con la app abierta (cartel de vencimiento, suspensión y reactivación)
+  useCuotaSync()
   const [showChangelog, setShowChangelog] = useState(false)
   const [changelog, setChangelog] = useState('')
   const [currentVersion, setCurrentVersion] = useState<string | null>(null)
@@ -79,7 +83,9 @@ function App() {
       ) : isSupport && supportNeedsOrg ? (
         <SupportOrgPicker />
       ) : isAuthenticated ? (
-        isSupport ? (
+        cuentaSuspendida && !isSupport ? (
+          <CuentaSuspendida />
+        ) : isSupport ? (
           <div className="min-h-screen flex flex-col">
             <SupportBanner />
             <div className="flex-1 min-h-0">

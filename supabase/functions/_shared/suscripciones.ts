@@ -34,6 +34,9 @@ export interface Suscripcion {
   contact_phone: string | null
   payer_email: string | null
   last_synced_at: string | null
+  // Hasta cuándo está paga (trigger aplicar_pago_cuota). Si está, el vencimiento lo manejan las
+  // reglas de pago manual (5 días de gracia) en vez de subscription_ends_at.
+  pagado_hasta?: string | null
 }
 
 interface Organizacion {
@@ -376,6 +379,9 @@ export async function sincronizarSuscripcion(
     .from("platform_payments")
     .select("status, debit_date, amount, mp_payment_id")
     .eq("subscription_id", sub.id)
+    // Solo los cobros del débito: un link de un mes rechazado o un pago manual no cambian el estado
+    // del débito (eso lo hace el trigger aplicar_pago_cuota).
+    .eq("metodo", "debito_automatico")
     .order("debit_date", { ascending: false })
   const aprobados = (pagos ?? []).filter((p) => p.status === "approved")
   const ultimoAprobado = aprobados[0] ?? null
@@ -495,7 +501,15 @@ export async function sincronizarSuscripcion(
       .is("cancelled_at", null)
       .select("id")
     if (cancelada?.length) {
-      if (ultimoAprobado) {
+      if (sub.pagado_hasta) {
+        // Con pagado_hasta, al cancelar el débito pasa a pago manual: sigue hasta lo pago y después
+        // tiene los días de gracia para pagar desde la app (suspender_suscripciones_vencidas), aunque
+        // lo pago venga de un link o de un pago manual y no del débito.
+        await avisarDueno(
+          `Canceló el débito automático: ${org.name}`,
+          detalleVenta(subActual, org, null, `Débito automático cancelado. Pasa a pago manual: está paga hasta el ${fecha(sub.pagado_hasta)} y, si no paga, se suspende sola 5 días después.`),
+        )
+      } else if (ultimoAprobado) {
         const hasta = new Date(ultimoAprobado.debit_date ?? ahora)
         hasta.setMonth(hasta.getMonth() + 1)
         await admin.from("organizations").update({ subscription_ends_at: hasta.toISOString(), updated_at: ahora }).eq("id", org.id)

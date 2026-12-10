@@ -636,12 +636,15 @@ ipcMain.handle('guardar-archivo', async (event, { nombre, base64 }) => {
   }
 });
 
-// Abre una página de ARCA en el navegador (solo sitios de ARCA)
+// Abre una página en el navegador: solo sitios de ARCA, Mercado Pago (pagar la cuota de
+// Binary Goats desde Mi suscripción) y el WhatsApp de soporte.
 ipcMain.handle('abrir-enlace', async (event, url) => {
   try {
     const { protocol, hostname } = new URL(String(url));
     const deArca = /(^|\.)(arca|afip)\.gob\.ar$/.test(hostname) || /(^|\.)afip\.gov\.ar$/.test(hostname);
-    if (protocol !== 'https:' || !deArca) return { success: false, error: 'Enlace no permitido' };
+    const deMercadoPago = /(^|\.)mercadopago\.com(\.ar)?$/.test(hostname);
+    const deWhatsapp = hostname === 'wa.me';
+    if (protocol !== 'https:' || !(deArca || deMercadoPago || deWhatsapp)) return { success: false, error: 'Enlace no permitido' };
     await shell.openExternal(String(url));
     return { success: true };
   } catch (error) {
