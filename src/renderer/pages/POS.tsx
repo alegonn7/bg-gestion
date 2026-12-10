@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { ShoppingCart, Search, Trash2, DollarSign, Hash } from 'lucide-react'
-import { usePOSStore, getEffectivePrice } from '@/store/pos'
+import { ShoppingCart, Search, Trash2, DollarSign, Hash, FileSignature, X } from 'lucide-react'
+import { usePOSStore, getEffectivePrice, cartItemUnitPrice } from '@/store/pos'
 import { useProductsStore } from '@/store/products'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
@@ -10,6 +10,8 @@ import { CameraScanButton, type CameraScanResult } from '@/components/CameraScan
 import { isTouchDevice } from '@/lib/cameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import CheckoutModal from '@/components/CheckoutModal'
+import GuardarPresupuestoModal from '@/components/GuardarPresupuestoModal'
+import { numeroPresupuesto } from '@/lib/presupuestos'
 
 export default function POS() {
   const {
@@ -26,7 +28,8 @@ export default function POS() {
     getSubtotal,
     getDiscountAmount,
     getTotal,
-    getTotalItems
+    getTotalItems,
+    presupuesto,
   } = usePOSStore()
 
   const { products, fetchProducts } = useProductsStore()
@@ -34,6 +37,7 @@ export default function POS() {
   const [barcodeInput, setBarcodeInput] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [showCheckout, setShowCheckout] = useState(false)
+  const [showPresupuesto, setShowPresupuesto] = useState(false)
   const [mobilePanel, setMobilePanel] = useState<'products' | 'cart'>('products')
   const [discountInput, setDiscountInput] = useState('')
   const [discountTypeInput, setDiscountTypeInput] = useState(discountType)
@@ -78,7 +82,9 @@ export default function POS() {
   useEffect(() => {
     fetchProducts()
     fetchBlueRate()
-    clearCart() // Limpiar carrito al cambiar de sucursal
+    // Limpiar carrito al cambiar de sucursal, salvo que se acabe de armar desde Presupuestos
+    if (usePOSStore.getState().conservarCarrito) usePOSStore.setState({ conservarCarrito: false })
+    else clearCart()
   }, [selectedBranch?.id])
 
   useEffect(() => {
@@ -415,6 +421,17 @@ export default function POS() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {presupuesto && (
+              <div className="flex items-start gap-2 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-900">
+                <FileSignature className="h-4 w-4 mt-0.5 flex-shrink-0 text-blue-600" />
+                <p className="flex-1 min-w-0">
+                  Vendiendo el presupuesto <b>{numeroPresupuesto(presupuesto.numero)}</b> de {presupuesto.cliente}, con sus precios.
+                </p>
+                <button onClick={clearCart} title="Sacar el presupuesto del carrito" className="text-blue-400 hover:text-blue-700">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             {items.length === 0 ? (
               <div className="text-center text-gray-400 py-12">
                 <ShoppingCart className="h-16 w-16 mx-auto mb-4 opacity-20" />
@@ -423,7 +440,7 @@ export default function POS() {
               </div>
             ) : (
               items.map((item) => {
-                const unitPrice = getEffectivePrice(item.product, priceMode, effectiveBlueRate)
+                const unitPrice = cartItemUnitPrice(item, priceMode, effectiveBlueRate)
                 return (
                 <div key={item.product.id} className="bg-gray-50 rounded-lg p-3">
                   <div className="flex items-start justify-between mb-2">
@@ -542,10 +559,23 @@ export default function POS() {
                 <DollarSign className="h-6 w-6" />
                 COBRAR
               </button>
+              {!presupuesto && (
+                <button
+                  onClick={() => setShowPresupuesto(true)}
+                  className="w-full py-2.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg text-sm flex items-center justify-center gap-2"
+                >
+                  <FileSignature className="h-4 w-4" />
+                  Guardar como presupuesto
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {showPresupuesto && (
+        <GuardarPresupuestoModal onClose={() => setShowPresupuesto(false)} />
+      )}
 
       {showCheckout && (
         <CheckoutModal

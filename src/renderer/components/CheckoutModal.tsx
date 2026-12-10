@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTransferAccounts } from '@/store/transfer-accounts'
 import type { TransferAccount } from '@/types/transfer-account'
 import { X, CreditCard, Banknote, DollarSign } from 'lucide-react'
-import { usePOSStore, getEffectivePrice, priceModeLabel } from '@/store/pos'
+import { usePOSStore, cartItemUnitPrice, priceModeLabel } from '@/store/pos'
 import type { PriceMode } from '@/store/pos'
 import { useDollarStore } from '@/store/dollar'
 import { useAuthStore } from '@/store/auth'
@@ -198,7 +198,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
         // Items
         let yPos = startY + 12
         saleItems.forEach((item) => {
-            const unitPrice = getEffectivePrice(item.product, priceMode, blueRate)
+            const unitPrice = cartItemUnitPrice(item, priceMode, blueRate)
             doc.text(`${item.product.product?.name || 'Sin nombre'}`, 5, yPos)
             doc.text(`${item.quantity} x ${formatCurrency(unitPrice)}`, 5, yPos + 4, { align: 'left' })
             doc.text(formatCurrency(item.subtotal), 75, yPos + 4, { align: 'right' })

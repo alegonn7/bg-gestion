@@ -636,12 +636,15 @@ ipcMain.handle('guardar-archivo', async (event, { nombre, base64 }) => {
   }
 });
 
-// Abre una página de ARCA en el navegador (solo sitios de ARCA)
+// Abre en el navegador o en la app del sistema solo enlaces conocidos: páginas de ARCA, WhatsApp
+// (mandar un presupuesto) y mail (mailto:)
 ipcMain.handle('abrir-enlace', async (event, url) => {
   try {
     const { protocol, hostname } = new URL(String(url));
     const deArca = /(^|\.)(arca|afip)\.gob\.ar$/.test(hostname) || /(^|\.)afip\.gov\.ar$/.test(hostname);
-    if (protocol !== 'https:' || !deArca) return { success: false, error: 'Enlace no permitido' };
+    const deWhatsApp = hostname === 'wa.me' || hostname === 'api.whatsapp.com';
+    const permitido = protocol === 'mailto:' || (protocol === 'https:' && (deArca || deWhatsApp));
+    if (!permitido) return { success: false, error: 'Enlace no permitido' };
     await shell.openExternal(String(url));
     return { success: true };
   } catch (error) {
