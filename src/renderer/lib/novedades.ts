@@ -17,12 +17,6 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
-    id: '2026-12-11-listas',
-    items: [
-      'Listas más cómodas: las categorías se ven en filas con "+ más" en vez de una tira para deslizar, y las listas largas tienen "Ver más".',
-    ],
-  },
-  {
     id: '2026-12-11-cuotas',
     items: [
       'Nuevo: cuotas con interés en tarjeta de crédito. Cargá tus cuotas en Configuración → Tarjeta de crédito y elegilas al cobrar.',
