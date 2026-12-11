@@ -1054,11 +1054,28 @@ export default function Reports() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Sidebar */}
         <div className="lg:col-span-1">
-          <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-            <div className="sticky top-0 bg-white p-4 border-b z-10">
+          {/* Pantallas angostas: un desplegable en vez de una lista larga arriba del gráfico */}
+          <label className="lg:hidden block bg-white rounded-lg shadow-sm p-4">
+            <span className="block text-sm font-semibold mb-2">Análisis</span>
+            <select
+              value={selectedChart}
+              onChange={(e) => setSelectedChart(e.target.value as typeof selectedChart)}
+              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white text-sm outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {([['commercial', 'Análisis comercial'], ['inventory', 'Análisis de inventario'], ['fiscal', 'Facturación ARCA']] as const).map(([cat, label]) => (
+                <optgroup key={cat} label={label}>
+                  {chartOptions.filter((opt) => opt.category === cat).map((option) => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <div className="hidden lg:block bg-white rounded-lg shadow-sm overflow-hidden">
+            <div className="bg-white p-4 border-b">
               <h3 className="font-semibold">Análisis Disponibles</h3>
             </div>
-            <div className="p-4 max-h-[600px] overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100 hover:scrollbar-thumb-gray-400">
+            <div className="p-4">
               <div className="mb-4">
                 <p className="text-xs font-semibold text-gray-500 uppercase mb-2">Análisis Comercial</p>
                 <div className="space-y-1">

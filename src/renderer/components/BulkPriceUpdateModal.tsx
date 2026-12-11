@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
 import ManualPriceEditor from './ManualPriceEditor'
+import { useVerMas, BotonVerMas } from './VerMas'
 
 interface Props {
   isOpen: boolean
@@ -57,6 +58,8 @@ export default function BulkPriceUpdateModal({ isOpen, onClose, products, catego
     }
     return list
   }, [products, searchQuery, filterCategory])
+  // Lista sin caja con scroll: de a 15 ("Seleccionar todos" sigue tomando todos los filtrados)
+  const listaProductos = useVerMas(filteredProducts, 15, `${searchQuery}|${filterCategory}`)
 
   const allFilteredSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedIds.has(p.id))
   const someFilteredSelected = filteredProducts.some(p => selectedIds.has(p.id))
@@ -282,11 +285,11 @@ export default function BulkPriceUpdateModal({ isOpen, onClose, products, catego
             </button>
 
             {/* Product list */}
-            <div className="border border-gray-200 rounded-lg max-h-48 overflow-y-auto">
+            <div className="border border-gray-200 rounded-lg">
               {filteredProducts.length === 0 && (
                 <p className="text-sm text-gray-400 text-center py-4">No hay productos</p>
               )}
-              {filteredProducts.map(p => (
+              {listaProductos.visibles.map(p => (
                 <label
                   key={p.id}
                   className="flex items-center gap-3 px-3 py-2 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
@@ -315,6 +318,7 @@ export default function BulkPriceUpdateModal({ isOpen, onClose, products, catego
                   )}
                 </label>
               ))}
+              <BotonVerMas restantes={listaProductos.restantes} paso={listaProductos.paso} onClick={listaProductos.verMas} className="border-t border-gray-100 rounded-b-lg" />
             </div>
           </div>
 

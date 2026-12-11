@@ -41,7 +41,7 @@ export default function NovedadesWeb() {
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-gray-900">Novedades en BG Gestión</p>
-          <ul className="mt-1 space-y-1 max-h-40 overflow-y-auto">
+          <ul className="mt-1 space-y-1">
             {items.map((txt, i) => (
               <li key={i} className="text-sm text-gray-600 leading-snug">
                 {items.length > 1 && <span className="text-blue-500 mr-1">•</span>}

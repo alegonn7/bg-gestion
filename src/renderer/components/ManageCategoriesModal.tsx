@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { X, Plus, Edit2, Trash2, Tag, Package } from 'lucide-react'
+import { X, Plus, Edit2, Trash2, Tag, Package, Search } from 'lucide-react'
+import { useVerMas, BotonVerMas } from '@/components/VerMas'
 import { useCategoriesStore, Category } from '@/store/categories'
 
 interface ManageCategoriesModalProps {
@@ -27,6 +28,10 @@ export default function ManageCategoriesModal({ isOpen, onClose }: ManageCategor
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  // Lista sin caja con scroll: buscador + de a 10
+  const [busqueda, setBusqueda] = useState('')
+  const filtradas = categories.filter(c => c.name.toLowerCase().includes(busqueda.trim().toLowerCase()))
+  const lista = useVerMas(filtradas, 10, busqueda)
   
   const [formData, setFormData] = useState({
     name: '',
@@ -194,8 +199,22 @@ export default function ManageCategoriesModal({ isOpen, onClose }: ManageCategor
                   </button>
                 </div>
               ) : (
-                <div className="space-y-2 max-h-96 overflow-y-auto">
-                  {categories.map((category) => (
+                <div className="space-y-2">
+                  {categories.length > 10 && (
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input
+                        value={busqueda}
+                        onChange={e => setBusqueda(e.target.value)}
+                        placeholder={`Buscar entre ${categories.length} categorías...`}
+                        className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-500"
+                      />
+                    </div>
+                  )}
+                  {busqueda && filtradas.length === 0 && (
+                    <p className="text-sm text-gray-500 text-center py-4">Ninguna categoría con “{busqueda}”.</p>
+                  )}
+                  {lista.visibles.map((category) => (
                     <div
                       key={category.id}
                       className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:border-purple-300 transition"
@@ -237,6 +256,7 @@ export default function ManageCategoriesModal({ isOpen, onClose }: ManageCategor
                       </div>
                     </div>
                   ))}
+                  <BotonVerMas restantes={lista.restantes} paso={lista.paso} onClick={lista.verMas} className="border border-gray-200 rounded-lg" />
                 </div>
               )}
             </>

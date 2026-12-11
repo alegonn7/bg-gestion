@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useVerMas, BotonVerMas } from '@/components/VerMas'
 import { Wallet, ArrowUpCircle, ArrowDownCircle, Clock, AlertTriangle, CheckCircle, XCircle, TrendingUp, CreditCard, Banknote, Download, ListPlus, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
 import { useCashRegisterStore, type CashRegister } from '@/store/cash-register'
 import { useAuthStore } from '@/store/auth'
@@ -389,6 +390,8 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
       subtype: ''
     }))
   ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+  // Un día con muchas ventas no arma una lista eterna: de a 20
+  const lista = useVerMas(combined, 20, cashRegisterId)
 
   return (
     <div>
@@ -402,8 +405,9 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
       ) : combined.length === 0 ? (
         <p className="text-sm text-gray-500">No hay movimientos registrados para este arqueo.</p>
       ) : (
+        <>
         <ul className="divide-y divide-gray-200">
-          {combined.map((m) => (
+          {lista.visibles.map((m) => (
             <li key={m.id} className="py-2 flex items-center gap-3 text-sm">
               {m.kind === 'sale' ? (
                 <span className="text-indigo-700 font-semibold">{m.amount.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
@@ -422,6 +426,8 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
             </li>
           ))}
         </ul>
+        <BotonVerMas restantes={lista.restantes} paso={lista.paso} onClick={lista.verMas} className="rounded-lg" />
+        </>
       )}
     </div>
   )

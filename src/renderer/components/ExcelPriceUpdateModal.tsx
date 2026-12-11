@@ -4,6 +4,7 @@ import { X, Loader2, CheckCircle, AlertTriangle, FileSpreadsheet, ArrowRight } f
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
 import { PriceChangeLine, DropsNotice, countDrops, ConfirmDropsDialog } from './PriceChangeLine'
+import { useVerMas, BotonVerMas } from './VerMas'
 import {
   buildPricePlan,
   applyPricePlan,
@@ -82,6 +83,11 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
   }
   const drops = countDrops(toApply.flatMap(u => u.changes))
   const exportAgeDays = plan?.exportedAt ? (Date.now() - plan.exportedAt.getTime()) / 86_400_000 : null
+
+  // Listas sin cajas con scroll: de a 20 (lo que no se ve igual se aplica)
+  const listaUpdates = useVerMas(plan?.updates ?? [], 20, plan)
+  const listaStale = useVerMas(plan?.stale ?? [], 10, plan)
+  const listaIssues = useVerMas(plan ? [...plan.invalid, ...plan.notFound] : [], 10, plan)
 
   if (!file) return null
 
@@ -233,8 +239,8 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                     )}
                   </div>
                   <div className="mb-2"><DropsNotice count={drops} /></div>
-                  <div className="border border-gray-200 rounded-lg max-h-72 overflow-y-auto divide-y divide-gray-100">
-                    {plan.updates.map(item => (
+                  <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
+                    {listaUpdates.visibles.map(item => (
                       <label
                         key={item.barcode}
                         className={`flex items-start gap-3 px-3 py-2 cursor-pointer ${excluded.has(item.barcode) ? 'opacity-50' : ''}`}
@@ -259,6 +265,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                         </div>
                       </label>
                     ))}
+                    <BotonVerMas restantes={listaUpdates.restantes} paso={listaUpdates.paso} onClick={listaUpdates.verMas} className="rounded-b-lg" />
                   </div>
                 </div>
               )}
@@ -273,8 +280,8 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                   <p className="text-xs text-amber-800">
                     Para no volver a un precio viejo, estos no se actualizan. Si igual querés usar el precio del Excel, tildá la opción de abajo.
                   </p>
-                  <div className="bg-white border border-amber-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-amber-100">
-                    {plan.stale.map(item => (
+                  <div className="bg-white border border-amber-200 rounded-lg divide-y divide-amber-100">
+                    {listaStale.visibles.map(item => (
                       <div key={item.barcode} className="px-3 py-1.5">
                         <p className="text-xs font-medium text-gray-800 truncate">{item.name}</p>
                         {item.changes.map(c => (
@@ -284,6 +291,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                         ))}
                       </div>
                     ))}
+                    <BotonVerMas restantes={listaStale.restantes} paso={listaStale.paso} onClick={listaStale.verMas} className="rounded-b-lg" />
                   </div>
                   <label className="flex items-center gap-2 text-sm text-amber-900 cursor-pointer">
                     <input type="checkbox" checked={includeStale} onChange={e => setIncludeStale(e.target.checked)} className="w-4 h-4 rounded" />
@@ -298,8 +306,8 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                   <h3 className="text-sm font-semibold text-gray-700 mb-2 uppercase tracking-wide flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-amber-500" /> No se actualizan
                   </h3>
-                  <div className="border border-amber-200 rounded-lg max-h-40 overflow-y-auto divide-y divide-amber-100">
-                    {issues.map(i => (
+                  <div className="border border-amber-200 rounded-lg divide-y divide-amber-100">
+                    {listaIssues.visibles.map(i => (
                       <div key={`${i.sheet}-${i.row}`} className="px-3 py-1.5 text-xs">
                         <span className="font-medium text-gray-800">{i.name}</span>
                         {i.barcode && <span className="text-gray-400"> · {i.barcode}</span>}
@@ -307,6 +315,7 @@ export default function ExcelPriceUpdateModal({ file, products, onClose, onCompl
                         <p className="text-amber-700">{i.reason}</p>
                       </div>
                     ))}
+                    <BotonVerMas restantes={listaIssues.restantes} paso={listaIssues.paso} onClick={listaIssues.verMas} className="rounded-b-lg" />
                   </div>
                 </div>
               )}
