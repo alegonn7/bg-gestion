@@ -19,6 +19,7 @@ import {
   fechaCorta,
   tieneDebitoVigente,
   tituloCuota,
+  urlDeVuelta,
   type SuscripcionCuota,
 } from "../_shared/cuota.ts"
 
@@ -111,7 +112,12 @@ async function recordar(
   const destinatario = sub.contact_email ?? (await emailDelDueno(admin, sub.organization_id))
   const { data: plan } = await admin.from("plan_config").select("display_name").eq("plan_name", sub.plan).maybeSingle()
   const titulo = tituloCuota(sub, plan?.display_name)
-  const link = await crearLinkMes(admin, sub, { titulo, volver: "", email: destinatario })
+  const link = await crearLinkMes(admin, sub, {
+    titulo,
+    // Del mail vuelve a Mi suscripción de BG Tienda o, en BG Gestión, a la landing.
+    volver: urlDeVuelta(sub.product === "tienda" ? `${storeSiteUrl()}/admin/suscripcion?pago=1` : null),
+    email: destinatario,
+  })
   const suspendeEl = fechaCorta(new Date(vence + DIAS_GRACIA * DIA_MS).toISOString())
 
   const asunto = {
