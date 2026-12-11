@@ -1,3 +1,4 @@
+import { recargoDe } from '@/lib/cuotas'
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from './auth'
@@ -45,6 +46,13 @@ export function priceModeLabel(mode: PriceMode): string {
 // Símbolo de moneda según modo
 export function priceModeCurrency(mode: PriceMode): string {
   return mode === 'usd' ? 'US$' : '$'
+}
+
+/** Pago con tarjeta de crédito en cuotas: el interés se suma a lo que se paga con tarjeta */
+export interface CreditoVenta {
+  cuotas: number
+  /** % de interés del plan de la empresa */
+  interes: number
 }
 
 export interface CartItem {
@@ -105,7 +113,8 @@ interface POSState {
     cashReceived?: number,
     cardReceived?: number,
     transferReceived?: number,
-    transferAccount?: { id: string } | null
+    transferAccount?: { id: string } | null,
+    credito?: CreditoVenta | null
   ) => Promise<{ success: boolean, error?: string, saleId?: string }>
 }
 
@@ -224,7 +233,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
   
   getTotalItems: () => get().items.reduce((sum, item) => sum + item.quantity, 0),
 
-  processSale: async (paymentMethod, cashReceived = 0, cardReceived = 0, transferReceived = 0, transferAccount?: { id: string } | null) => {
+  processSale: async (paymentMethod, cashReceived = 0, cardReceived = 0, transferReceived = 0, transferAccount?: { id: string } | null, credito?: CreditoVenta | null) => {
     const { items, priceMode, getTotal, getSubtotal, getDiscountAmount, clearCart } = get()
     const { user } = useAuthStore.getState()
 
@@ -248,9 +257,20 @@ export const usePOSStore = create<POSState>((set, get) => ({
 
     const subtotal = toArs(getSubtotal())
     const discountAmount = toArs(getDiscountAmount())
-    const total = toArs(getTotal())
-    const cardArs = toArs(cardReceived)
+    const totalSinInteres = toArs(getTotal())
+    let cardArs = toArs(cardReceived)
     const transferArs = toArs(transferReceived)
+
+    // Crédito en cuotas: el interés se calcula sobre lo que se paga con tarjeta (todo, o la parte
+    // de tarjeta en un pago mixto) y se suma al total de la venta y a lo cobrado con tarjeta. Así
+    // la venta, la caja y Contabilidad muestran lo mismo.
+    let recargo = 0
+    if (credito && credito.interes > 0) {
+      const base = paymentMethod === 'Mixto' ? cardArs : totalSinInteres
+      recargo = recargoDe(base, credito.interes)
+      if (paymentMethod === 'Mixto') cardArs += recargo
+    }
+    const total = totalSinInteres + recargo
 
     // Montos por método. El vuelto se devuelve, no queda en la caja: lo registrado por método
     // suma el total, no lo que entregó el cliente.
@@ -267,7 +287,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
       // Cualquier pago con tarjeta: 'Tarjeta', 'Débito' o 'Crédito'. Antes solo se contemplaba
       // 'Tarjeta', así que las ventas con Débito/Crédito quedaban con card_amount = 0 y no
       // figuraban en la cuenta "Tarjeta" ni en el flujo por método.
-      card_amount = cardArs || total
+      card_amount = credito ? total : (cardArs || total)
     }
 
     // Un id propio por venta. Si esta llamada se cuelga (sin internet) y hay que reintentar, se
@@ -302,6 +322,12 @@ export const usePOSStore = create<POSState>((set, get) => ({
           p_transfer_account_id: transferAccount && transferAccount.id !== 'generica' ? transferAccount.id : null,
           p_price_mode: isUsd ? `usd (blue $${rate})` : priceMode,
           p_items: saleItems,
+          // Solo se mandan con crédito: así una venta sin cuotas llama igual que siempre
+          ...(credito ? {
+            p_card_installments: credito.cuotas,
+            p_card_surcharge_pct: credito.interes,
+            p_card_surcharge_amount: recargo,
+          } : {}),
         })),
         SALE_TIMEOUT_MS
       )

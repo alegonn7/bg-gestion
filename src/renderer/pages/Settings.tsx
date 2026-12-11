@@ -6,6 +6,7 @@ import { useDisplayStore, productPhotosAvailable } from '@/store/display'
 import { supabase } from '@/lib/supabase'
 import FiscalSetupSection from '@/components/FiscalSetupSection'
 import MiCuentaSection from '@/components/MiCuentaSection'
+import CuotasTarjetaSection from '@/components/CuotasTarjetaSection'
 
 export default function SettingsPage() {
   const { user, organization } = useAuthStore()
@@ -409,6 +410,9 @@ export default function SettingsPage() {
           Fuente: dolarapi.com (fallback: bluelytics.com.ar). Se actualiza automáticamente cada 5 minutos.
         </p>
       </section>
+
+      {/* Cuotas con interés de tarjeta de crédito: solo owner/admin */}
+      {isOwnerOrAdmin && <CuotasTarjetaSection />}
 
       {/* Fotos de productos: solo en la web, se guarda en este dispositivo */}
       {productPhotosAvailable() && (

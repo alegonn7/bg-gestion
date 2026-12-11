@@ -7,6 +7,7 @@ import type { PriceMode } from '@/store/pos'
 import { useDollarStore } from '@/store/dollar'
 import { useAuthStore } from '@/store/auth'
 import jsPDF from 'jspdf'
+import { normalizarPlan, calcularCuota, recargoDe, planConfigurado } from '@/lib/cuotas'
 import React from 'react'
 
 interface CheckoutModalProps {
@@ -30,10 +31,10 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
     const [cashAmount, setCashAmount] = useState('')
     const [cardAmount, setCardAmount] = useState('')
     const [transferAmount, setTransferAmount] = useState('')
-    // Estados para crédito
+    // Crédito: cuotas elegidas del plan de la empresa (Configuración → Tarjeta de crédito)
     const [creditInstallments, setCreditInstallments] = useState<number>(1)
-    const [creditSurcharge, setCreditSurcharge] = useState<number>(0)
-    // El cálculo del recargo va después de declarar total y creditSurcharge
+    // Pago mixto: la parte con tarjeta es débito o crédito (en cuotas)
+    const [mixedCardType, setMixedCardType] = useState<'debit' | 'credit'>('debit')
     const [isProcessing, setIsProcessing] = useState(false)
     const [saleCompleted, setSaleCompleted] = useState(false)
     const [lastSaleData, setLastSaleData] = useState<any>(null)
@@ -71,10 +72,17 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
         discount = Math.round(cartDiscount * effectiveBlueRate * 100) / 100
         usdInfo = { usdTotal: cartTotal, usdRate: effectiveBlueRate }
     }
-    // Aplicar recargo si es crédito
+    // Plan de cuotas de la empresa. El interés va sobre lo que se paga con tarjeta de crédito:
+    // todo el total, o solo la parte de tarjeta en un pago mixto.
+    const creditPlan = normalizarPlan(organization?.credit_installments)
+    const hasCreditPlan = planConfigurado(organization?.credit_installments)
+    const creditOption = creditPlan.find(p => p.cuotas === creditInstallments) ?? creditPlan[0]
+    const usesCredit = paymentMethod === 'credit' || (paymentMethod === 'mixed' && mixedCardType === 'credit')
+    const baseTotal = total
     let creditSurchargeAmount = 0
-    if (paymentMethod === 'credit' && creditSurcharge > 0) {
-        creditSurchargeAmount = Math.round((total * creditSurcharge) / 100)
+    if (usesCredit && creditOption.interes > 0) {
+        const base = paymentMethod === 'mixed' ? (parseFloat(cardAmount) || 0) : baseTotal
+        creditSurchargeAmount = recargoDe(base, creditOption.interes)
         total += creditSurchargeAmount
     }
 
@@ -113,7 +121,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
             const cash = parseFloat(cashAmount) || 0
             const card = parseFloat(cardAmount) || 0
             const transfer = parseFloat(transferAmount) || 0
-            return (cash + card + transfer) >= total
+            return (cash + card + transfer) >= baseTotal
         }
         return false
     }
@@ -227,6 +235,13 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
         doc.line(5, yPos, 75, yPos)
         yPos += 5
 
+        // Recargo por cuotas (tarjeta de crédito)
+        if (lastSaleData?.surcharge > 0) {
+            doc.text(`Recargo financiero (${lastSaleData.credito.cuotas} cuotas, ${lastSaleData.credito.interes}%):`, 5, yPos)
+            doc.text(`+${formatCurrency(lastSaleData.surcharge)}`, 75, yPos, { align: 'right' })
+            yPos += 5
+        }
+
         // Total
         doc.setFontSize(12)
         doc.setFont('helvetica', 'bold')
@@ -248,7 +263,12 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
         } else if (lastSaleData?.paymentMethod === 'debit') {
             doc.text('Metodo de pago: Débito', 5, yPos)
         } else if (lastSaleData?.paymentMethod === 'credit') {
-            doc.text('Metodo de pago: Crédito', 5, yPos)
+            const cr = lastSaleData?.credito
+            doc.text(cr && cr.cuotas > 1 ? `Metodo de pago: Crédito en ${cr.cuotas} cuotas` : 'Metodo de pago: Crédito en 1 pago', 5, yPos)
+            if (cr && cr.cuotas > 1) {
+                yPos += 4
+                doc.text(`${cr.cuotas} cuotas de ${formatCurrency(saleTotal / cr.cuotas)}`, 5, yPos)
+            }
         } else if (lastSaleData?.paymentMethod === 'transfer') {
             doc.text('Metodo de pago: Transferencia', 5, yPos)
         } else {
@@ -256,7 +276,8 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
             yPos += 4
             doc.text(`Efectivo: ${formatCurrency(lastSaleData?.cashAmount || 0)}`, 5, yPos)
             yPos += 4
-            doc.text(`Tarjeta: ${formatCurrency(lastSaleData?.cardAmount || 0)}`, 5, yPos)
+            const crm = lastSaleData?.credito
+            doc.text(`Tarjeta${crm ? ` (crédito ${crm.cuotas} cuota${crm.cuotas > 1 ? 's' : ''})` : ''}: ${formatCurrency(lastSaleData?.cardAmountWithSurcharge || lastSaleData?.cardAmount || 0)}`, 5, yPos)
             yPos += 4
             doc.text(`Transferencia: ${formatCurrency(lastSaleData?.transferAmount || 0)}`, 5, yPos)
         }
@@ -300,6 +321,8 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
             card = parseFloat(cardAmount) || 0
             transfer = parseFloat(transferAmount) || 0
         }
+        const credito = usesCredit ? { cuotas: creditOption.cuotas, interes: creditOption.interes } : null
+        const saleSurcharge = creditSurchargeAmount
 
         try {
             const paymentMethodStr = paymentMethod === 'cash' ? 'Efectivo' :
@@ -319,7 +342,8 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                 cash,
                 card,
                 transfer,
-                transferAccountInfo
+                transferAccountInfo,
+                credito
             )
 
             if (result.success) {
@@ -332,7 +356,10 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                     subtotal: saleSubtotal,
                     discount: saleDiscount,
                     items: saleItems,
-                    transferAccount: transferAccountInfo
+                    transferAccount: transferAccountInfo,
+                    credito,
+                    surcharge: saleSurcharge,
+                    cardAmountWithSurcharge: paymentMethod === 'mixed' ? card + saleSurcharge : card,
                 }
 
                 setLastSaleData(saleData)
@@ -355,6 +382,8 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
         setCardAmount('')
         setTransferAmount('')
         setPaymentMethod('cash')
+        setCreditInstallments(1)
+        setMixedCardType('debit')
         onClose()
     }
 
@@ -444,10 +473,21 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                 <span>-{formatCurrency(discount)}</span>
                             </div>
                         )}
+                        {creditSurchargeAmount > 0 && (
+                            <div className="flex justify-between text-sm text-indigo-700">
+                                <span>Recargo {creditOption.cuotas} cuotas (+{creditOption.interes}%):</span>
+                                <span>+{formatCurrency(creditSurchargeAmount)}</span>
+                            </div>
+                        )}
                         <div className="flex justify-between text-lg font-bold pt-2 border-t">
                             <span>Total:</span>
                             <span>{formatCurrency(total)}</span>
                         </div>
+                        {usesCredit && creditOption.cuotas > 1 && paymentMethod === 'credit' && (
+                            <div className="flex justify-end text-sm text-gray-600">
+                                {creditOption.cuotas} cuotas de {formatCurrency(total / creditOption.cuotas)}
+                            </div>
+                        )}
                     </div>
 
                     {/* Payment Method */}
@@ -551,32 +591,14 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                 </span>
                             </div>
                             {paymentMethod === 'credit' && (
-                                <div className="flex flex-col gap-3 mt-3">
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-700 mb-1">Recargo/interés (%)</label>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            step={0.1}
-                                            value={creditSurcharge}
-                                            onChange={e => setCreditSurcharge(Number(e.target.value))}
-                                            className="w-full px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                            placeholder="Ej: 10"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-medium text-gray-700 mb-1">Cuotas</label>
-                                        <input
-                                            type="number"
-                                            min={1}
-                                            step={1}
-                                            value={creditInstallments}
-                                            onChange={e => setCreditInstallments(Math.max(1, Number(e.target.value)))}
-                                            className="w-full px-2 py-1 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                            placeholder="Ej: 3"
-                                        />
-                                    </div>
-                                </div>
+                                <CuotasPicker
+                                    plan={creditPlan}
+                                    configured={hasCreditPlan}
+                                    base={baseTotal}
+                                    selected={creditOption.cuotas}
+                                    onSelect={setCreditInstallments}
+                                    formatCurrency={formatCurrency}
+                                />
                             )}
                         </div>
                     )}
@@ -685,6 +707,29 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                     placeholder="0.00"
                                     step="0.01"
                                 />
+                                <div className="mt-2 inline-flex rounded-lg border border-gray-200 p-0.5 text-xs">
+                                    {(['debit', 'credit'] as const).map(t => (
+                                        <button
+                                            key={t}
+                                            type="button"
+                                            onClick={() => setMixedCardType(t)}
+                                            className={`px-3 py-1 rounded-md ${mixedCardType === t ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+                                        >
+                                            {t === 'debit' ? 'Débito' : 'Crédito'}
+                                        </button>
+                                    ))}
+                                </div>
+                                {mixedCardType === 'credit' && (
+                                    <CuotasPicker
+                                        plan={creditPlan}
+                                        configured={hasCreditPlan}
+                                        base={parseFloat(cardAmount) || 0}
+                                        selected={creditOption.cuotas}
+                                        onSelect={setCreditInstallments}
+                                        formatCurrency={formatCurrency}
+                                        compact
+                                    />
+                                )}
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -769,6 +814,11 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                             </div>
                             <div className="text-sm">
                                 Total ingresado: {formatCurrency((parseFloat(cashAmount) || 0) + (parseFloat(cardAmount) || 0) + (parseFloat(transferAmount) || 0))}
+                                {creditSurchargeAmount > 0 && (
+                                    <span className="block text-xs text-indigo-700 mt-1">
+                                        Con tarjeta se cobran {formatCurrency((parseFloat(cardAmount) || 0) + creditSurchargeAmount)} (incluye {formatCurrency(creditSurchargeAmount)} de recargo)
+                                    </span>
+                                )}
                             </div>
                         </div>
                     )}
@@ -790,6 +840,55 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                         {isProcessing ? 'Procesando...' : 'Confirmar Venta'}
                     </button>
                 </div>
+            </div>
+        </div>
+    )
+}
+/** Botones con las cuotas del plan de la empresa: "3 cuotas · +10% · 3 × $3.667" */
+function CuotasPicker({ plan, configured, base, selected, onSelect, formatCurrency, compact = false }: {
+    plan: { cuotas: number; interes: number }[]
+    configured: boolean
+    base: number
+    selected: number
+    onSelect: (cuotas: number) => void
+    formatCurrency: (n: number) => string
+    compact?: boolean
+}) {
+    if (!configured) {
+        return (
+            <p className="text-xs text-gray-600 mt-2">
+                Crédito en 1 pago. Para ofrecer cuotas con interés, cargalas en <b>Configuración → Tarjeta de crédito</b>.
+            </p>
+        )
+    }
+    return (
+        <div className={compact ? 'mt-2' : 'mt-1'}>
+            {!compact && <p className="text-xs font-medium text-gray-700 mb-2">Cuotas</p>}
+            <div className={`grid gap-2 ${compact ? 'grid-cols-2' : 'grid-cols-2'}`}>
+                {plan.map(op => {
+                    const c = calcularCuota(base, op)
+                    const on = op.cuotas === selected
+                    return (
+                        <button
+                            key={op.cuotas}
+                            type="button"
+                            onClick={() => onSelect(op.cuotas)}
+                            className={`text-left px-3 py-2 rounded-lg border-2 transition-colors ${on ? 'border-indigo-500 bg-white' : 'border-transparent bg-white/60 hover:border-gray-300'}`}
+                        >
+                            <span className="flex items-center justify-between gap-2">
+                                <span className="text-sm font-semibold text-gray-900">{op.cuotas === 1 ? '1 pago' : `${op.cuotas} cuotas`}</span>
+                                <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${op.interes > 0 ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>
+                                    {op.interes > 0 ? `+${op.interes}%` : 'Sin interés'}
+                                </span>
+                            </span>
+                            {!compact && (
+                                <span className="block text-xs text-gray-600 mt-0.5">
+                                    {op.cuotas > 1 ? `${op.cuotas} × ${formatCurrency(c.cuota)} · ` : ''}Total {formatCurrency(c.total)}
+                                </span>
+                            )}
+                        </button>
+                    )
+                })}
             </div>
         </div>
     )
