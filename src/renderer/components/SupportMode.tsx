@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { LifeBuoy, Search, LogOut, Eye } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
+import { useVerMas, BotonVerMas } from '@/components/VerMas'
 
 export function SupportOrgPicker() {
   const { supportEmpresas, enterSupportOrg, logout } = useAuthStore()
@@ -17,6 +18,7 @@ export function SupportOrgPicker() {
     const lista = [...supportEmpresas].sort((a, b) => a.name.localeCompare(b.name))
     return q ? lista.filter(e => e.name.toLowerCase().includes(q)) : lista
   }, [busqueda, supportEmpresas])
+  const lista = useVerMas(filtradas, 8, busqueda)
 
   const entrar = async (id: string) => {
     setError(null)
@@ -51,11 +53,11 @@ export function SupportOrgPicker() {
             />
           </div>
           {error && <p className="text-sm text-red-600">{error}</p>}
-          <div className="max-h-80 overflow-y-auto divide-y border border-gray-200 rounded-lg">
+          <div className="divide-y border border-gray-200 rounded-lg">
             {filtradas.length === 0 ? (
               <p className="text-sm text-gray-500 px-3 py-4 text-center">No hay empresas para mostrar.</p>
             ) : (
-              filtradas.map(empresa => (
+              lista.visibles.map(empresa => (
                 <button
                   key={empresa.id}
                   onClick={() => entrar(empresa.id)}
@@ -69,6 +71,7 @@ export function SupportOrgPicker() {
                 </button>
               ))
             )}
+            <BotonVerMas restantes={lista.restantes} paso={lista.paso} onClick={lista.verMas} />
           </div>
           <button onClick={() => logout()} className="w-full flex items-center justify-center gap-1.5 text-sm text-gray-500 hover:text-gray-700 pt-1">
             <LogOut className="w-4 h-4" />Cerrar sesión

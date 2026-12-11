@@ -34,7 +34,7 @@ export default function ScannerPage() {
       playScanSuccess()
       setScanHistory(prev => [
         { barcode, name: product.product?.name || barcode, time: new Date() },
-        ...prev.slice(0, 19)
+        ...prev.slice(0, 9)
       ])
     } else {
       setScannedProduct(null)
@@ -42,7 +42,7 @@ export default function ScannerPage() {
       playScanError()
       setScanHistory(prev => [
         { barcode, name: null, time: new Date() },
-        ...prev.slice(0, 19)
+        ...prev.slice(0, 9)
       ])
     }
   }, [products])

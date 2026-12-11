@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useVerMas, BotonVerMas } from '@/components/VerMas'
 import { Search, Truck, Plus, RefreshCw, Mail, Phone, MapPin, Package, Download, X, Edit2, Trash2 } from 'lucide-react'
 import { useSuppliersStore } from '@/store/suppliers'
 import { useProductsStore } from '@/store/products'
@@ -24,6 +25,8 @@ export default function SuppliersPage() {
   const filtered = suppliers.filter(s =>
     s.name.toLowerCase().includes(searchQuery.toLowerCase())
   )
+  // Sin lista eterna: de a 12 tarjetas
+  const lista = useVerMas(filtered, 12, searchQuery)
 
   const handleEdit = (supplier: any) => {
     setEditing(supplier.id)
@@ -294,8 +297,9 @@ export default function SuppliersPage() {
 
         /* Cards */
         ) : (
+          <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filtered.map(s => {
+            {lista.visibles.map(s => {
               const suppliedProducts = products.filter(p => p.product && p.product.supplier_id === s.id)
               return (
                 <div
@@ -412,6 +416,8 @@ export default function SuppliersPage() {
               )
             })}
           </div>
+          <BotonVerMas restantes={lista.restantes} paso={lista.paso} onClick={lista.verMas} className="mt-3 bg-white border border-gray-200 rounded-lg" />
+          </>
         )}
       </div>
 

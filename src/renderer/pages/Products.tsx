@@ -14,6 +14,7 @@ import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 import { CameraScanButton } from '@/components/CameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import ProductCard from '@/components/ProductCard'
+import CategoryChips from '@/components/CategoryChips'
 import ProductDetailModal from '@/components/ProductDetailModal'
 import CreateProductModal from '@/components/CreateProductModal'
 import EditProductModal from '@/components/EditProductModal'
@@ -33,7 +34,6 @@ export default function Products() {
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
-  const [categorySearch, setCategorySearch] = useState('')
   const [selectedSupplier, setSelectedSupplier] = useState<string | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -378,66 +378,32 @@ export default function Products() {
           </div>
 
           {categories.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto mt-3 pb-3">
-              {categories.length > 6 && (
-                <div className="relative flex-shrink-0">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-                  <input
-                    type="text"
-                    value={categorySearch}
-                    onChange={e => setCategorySearch(e.target.value)}
-                    placeholder="Buscar..."
-                    className="pl-7 pr-3 py-1.5 w-32 text-sm border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-400"
-                  />
-                </div>
-              )}
-              <button
-                onClick={() => setSelectedCategories([])}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition flex-shrink-0 ${
-                  selectedCategories.length === 0 ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
-                Todas
-              </button>
-              {categories.filter(c => c.name.toLowerCase().includes(categorySearch.toLowerCase())).map(category => {
-                const active = selectedCategories.includes(category.id)
-                return (
-                  <button
-                    key={category.id}
-                    onClick={() => setSelectedCategories(prev =>
-                      active ? prev.filter(id => id !== category.id) : [...prev, category.id]
-                    )}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition flex-shrink-0 ${
-                      active ? 'text-white' : 'hover:opacity-80'
-                    }`}
-                    style={{
-                      backgroundColor: active ? category.color : category.color + '20',
-                      color: active ? 'white' : category.color
-                    }}
-                  >
-                    <Tag className="w-4 h-4" />
-                    {category.name}
-                    {active && <X className="w-3 h-3" />}
-                  </button>
-                )
-              })}
-              {(() => {
-                const active = selectedCategories.includes('__sin_categoria__')
-                return (
-                  <button
-                    onClick={() => setSelectedCategories(prev =>
-                      active ? prev.filter(id => id !== '__sin_categoria__') : [...prev, '__sin_categoria__']
-                    )}
-                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition flex-shrink-0 ${
-                      active ? 'bg-gray-500 text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                    }`}
-                  >
-                    <Tag className="w-4 h-4" />
-                    Sin categoría
-                    {active && <X className="w-3 h-3" />}
-                  </button>
-                )
-              })()}
+            <div className="mt-3 pb-3">
+              <CategoryChips
+                categories={categories}
+                selected={selectedCategories}
+                onToggle={id => setSelectedCategories(prev =>
+                  prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+                )}
+                onClear={() => setSelectedCategories([])}
+                extra={(() => {
+                  const active = selectedCategories.includes('__sin_categoria__')
+                  return (
+                    <button
+                      onClick={() => setSelectedCategories(prev =>
+                        active ? prev.filter(id => id !== '__sin_categoria__') : [...prev, '__sin_categoria__']
+                      )}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition ${
+                        active ? 'bg-gray-500 text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                      }`}
+                    >
+                      <Tag className="w-4 h-4" />
+                      Sin categoría
+                      {active && <X className="w-3 h-3" />}
+                    </button>
+                  )
+                })()}
+              />
             </div>
           )}
         </div>

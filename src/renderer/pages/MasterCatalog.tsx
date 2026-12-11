@@ -6,6 +6,7 @@ import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 import { CameraScanButton } from '@/components/CameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import MasterProductDetailModal from '../components/MasterProductDetailModal'
+import CategoryChips from '@/components/CategoryChips'
 import type { MasterProduct } from '@/store/master-catalog'
 
 export default function MasterCatalog() {
@@ -143,38 +144,13 @@ export default function MasterCatalog() {
 
         {/* Category Filters */}
         {categories.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4">
-            <button
-              onClick={() => setSelectedCategory(null)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition ${
-                selectedCategory === null
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-              }`}
-            >
-              Todas
-            </button>
-            {categories.map(category => (
-              <button
-                key={category.id}
-                onClick={() => setSelectedCategory(category.id)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition ${
-                  selectedCategory === category.id
-                    ? 'text-white'
-                    : 'hover:opacity-80'
-                }`}
-                style={{
-                  backgroundColor: selectedCategory === category.id ? category.color : category.color + '20',
-                  color: selectedCategory === category.id ? 'white' : category.color
-                }}
-              >
-                <Tag className="w-4 h-4" />
-                {category.name}
-                {selectedCategory === category.id && (
-                  <X className="w-3 h-3" />
-                )}
-              </button>
-            ))}
+          <div className="mb-4">
+            <CategoryChips
+              categories={categories}
+              selected={selectedCategory ? [selectedCategory] : []}
+              onToggle={id => setSelectedCategory(prev => (prev === id ? null : id))}
+              onClear={() => setSelectedCategory(null)}
+            />
           </div>
         )}
 

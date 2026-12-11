@@ -150,7 +150,7 @@ export default function Dashboard() {
           </div>
         )
       case 'dashboard':
-        return <DashboardHome />
+        return <DashboardHome onIr={setCurrentPage} />
       default:
         return (
           <div className="flex items-center justify-center h-full">
@@ -345,7 +345,7 @@ export default function Dashboard() {
 }
 
 // Dashboard Home Component
-function DashboardHome() {
+function DashboardHome({ onIr }: { onIr: (p: Page) => void }) {
   const { user, organization, branches } = useAuthStore()
   const { 
     totalProducts, totalStock, totalStockValueCost, totalStockValueSale, totalPotentialProfit,
@@ -528,7 +528,7 @@ function DashboardHome() {
             </h3>
             <span className="text-sm text-gray-500">{stockAlerts.length} productos</span>
           </div>
-          <div className="max-h-[320px] overflow-y-auto">
+          <div>
             {stockAlerts.length === 0 ? (
               <div className="p-4 md:p-6 text-center text-gray-400">
                 <Package className="w-10 h-10 mx-auto mb-2 opacity-30" />
@@ -536,7 +536,7 @@ function DashboardHome() {
               </div>
             ) : (
               <div className="divide-y divide-gray-100">
-                {stockAlerts.slice(0, 10).map((alert) => (
+                {stockAlerts.slice(0, 5).map((alert) => (
                   <div key={alert.product_id} className="px-4 py-3 flex items-center justify-between hover:bg-gray-50">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">{alert.product_name}</p>
@@ -559,6 +559,14 @@ function DashboardHome() {
                 ))}
               </div>
             )}
+            {stockAlerts.length > 5 && (
+              <button
+                onClick={() => onIr('products')}
+                className="w-full py-2.5 text-sm font-medium text-blue-600 hover:bg-blue-50 border-t border-gray-100 rounded-b-lg"
+              >
+                Ver los {stockAlerts.length} en Productos
+              </button>
+            )}
           </div>
         </div>
 
@@ -571,7 +579,7 @@ function DashboardHome() {
             </h3>
             <span className="text-sm text-gray-500">{sales.length} total</span>
           </div>
-          <div className="max-h-[320px] overflow-y-auto">
+          <div>
             {recentSales.length === 0 ? (
               <div className="p-4 md:p-6 text-center text-gray-400">
                 <Receipt className="w-10 h-10 mx-auto mb-2 opacity-30" />
@@ -599,6 +607,14 @@ function DashboardHome() {
                   </div>
                 ))}
               </div>
+            )}
+            {sales.length > recentSales.length && (
+              <button
+                onClick={() => onIr('sales-history')}
+                className="w-full py-2.5 text-sm font-medium text-blue-600 hover:bg-blue-50 border-t border-gray-100 rounded-b-lg"
+              >
+                Ver todas en Historial de Ventas
+              </button>
             )}
           </div>
         </div>

@@ -3,6 +3,7 @@ import { Search, Loader2, CheckCircle, ArrowRight, ArrowLeft, RotateCcw } from '
 import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
 import { PriceChangeLine, DropBadge, DropsNotice, countDrops, ConfirmDropsDialog } from './PriceChangeLine'
+import { useVerMas, BotonVerMas } from './VerMas'
 import {
   applyPricePlan,
   parsePrice,
@@ -113,6 +114,10 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
     })
   }
 
+  // Sin lista eterna: de a 30 productos (Enter en el último muestra los siguientes)
+  const lista = useVerMas(visible, 30, `${search}|${category}|${onlyChanged}|${field}`)
+  const listaRevisar = useVerMas(updates, 30, step)
+
   /** Enter o flecha abajo pasan al producto siguiente; flecha arriba, al anterior */
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
     let target = -1
@@ -120,9 +125,15 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
     else if (e.key === 'ArrowUp') target = index - 1
     if (target < 0 || target >= visible.length) return
     e.preventDefault()
-    const el = inputsRef.current.get(visible[target].id)
-    el?.focus()
-    el?.select()
+    const focus = () => {
+      const el = inputsRef.current.get(visible[target].id)
+      el?.focus()
+      el?.select()
+    }
+    if (target >= lista.cantidad) {
+      lista.verMas()
+      setTimeout(focus, 0)
+    } else focus()
   }
 
   const drops = countDrops(updates.flatMap(u => u.changes))
@@ -186,7 +197,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
           </p>
           <DropsNotice count={drops} />
           <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
-            {updates.map(item => (
+            {listaRevisar.visibles.map(item => (
               <div key={item.targets[0].id} className="px-3 py-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-sm font-medium text-gray-900 truncate">{item.name}</p>
@@ -199,6 +210,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
                 ))}
               </div>
             ))}
+            <BotonVerMas restantes={listaRevisar.restantes} paso={listaRevisar.paso} onClick={listaRevisar.verMas} className="rounded-b-lg" />
           </div>
           {isSaving && progress && (
             <div>
@@ -300,7 +312,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
             <span className="w-36 text-right">{PRICE_FIELD_LABELS[field]} nuevo</span>
           </div>
           {visible.length === 0 && <p className="text-sm text-gray-400 text-center py-6">No hay productos</p>}
-          {visible.map((p, index) => {
+          {lista.visibles.map((p, index) => {
             const key = editKey(p.id, field)
             const raw = edits.get(key) ?? ''
             const invalid = invalidKeys.has(key)
@@ -359,6 +371,7 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
               </div>
             )
           })}
+          <BotonVerMas restantes={lista.restantes} paso={lista.paso} onClick={lista.verMas} className="rounded-b-lg" />
         </div>
       </div>
 

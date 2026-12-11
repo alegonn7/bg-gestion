@@ -1560,17 +1560,18 @@ export default function AccountingPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 mt-4 border-b border-gray-100 -mb-4 -mx-4 md:-mx-6 px-4 md:px-6 overflow-x-auto">
+        {/* Celu: pestañas en grilla (sin tira para deslizar). Compu: fila de pestañas como siempre. */}
+        <div className="grid grid-cols-2 gap-1.5 mt-4 pb-4 md:pb-0 md:flex md:flex-wrap md:gap-1 md:border-b md:border-gray-100 md:-mb-4 md:-mx-6 md:px-6">
           {tabs.map(tab => {
             const Icon = tab.icon
             return (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 ${
+                className={`flex items-center gap-2 px-3 md:px-4 py-2 md:py-2.5 text-sm font-medium text-left rounded-lg md:rounded-none border md:border-0 md:border-b-2 transition-colors md:whitespace-nowrap md:flex-shrink-0 ${
                   activeTab === tab.id
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    ? 'bg-blue-50 md:bg-transparent border-blue-600 text-blue-600'
+                    : 'border-gray-200 md:border-transparent text-gray-500 hover:text-gray-700 md:hover:border-gray-300'
                 }`}
               >
                 <Icon className="w-4 h-4" />
