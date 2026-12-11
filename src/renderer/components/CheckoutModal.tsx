@@ -267,7 +267,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
             doc.text(cr && cr.cuotas > 1 ? `Metodo de pago: Crédito en ${cr.cuotas} cuotas` : 'Metodo de pago: Crédito en 1 pago', 5, yPos)
             if (cr && cr.cuotas > 1) {
                 yPos += 4
-                doc.text(`${cr.cuotas} cuotas de ${formatCurrency(saleTotal / cr.cuotas)}`, 5, yPos)
+                doc.text(`${cr.cuotas} cuotas de ${formatCurrency(Math.ceil(saleTotal / cr.cuotas))}`, 5, yPos)
             }
         } else if (lastSaleData?.paymentMethod === 'transfer') {
             doc.text('Metodo de pago: Transferencia', 5, yPos)
@@ -485,7 +485,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                         </div>
                         {usesCredit && creditOption.cuotas > 1 && paymentMethod === 'credit' && (
                             <div className="flex justify-end text-sm text-gray-600">
-                                {creditOption.cuotas} cuotas de {formatCurrency(total / creditOption.cuotas)}
+                                {creditOption.cuotas} cuotas de {formatCurrency(Math.ceil(total / creditOption.cuotas))}
                             </div>
                         )}
                     </div>
@@ -864,7 +864,7 @@ function CuotasPicker({ plan, configured, base, selected, onSelect, formatCurren
     return (
         <div className={compact ? 'mt-2' : 'mt-1'}>
             {!compact && <p className="text-xs font-medium text-gray-700 mb-2">Cuotas</p>}
-            <div className={`grid gap-2 ${compact ? 'grid-cols-2' : 'grid-cols-2'}`}>
+            <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
                 {plan.map(op => {
                     const c = calcularCuota(base, op)
                     const on = op.cuotas === selected
@@ -876,14 +876,14 @@ function CuotasPicker({ plan, configured, base, selected, onSelect, formatCurren
                             className={`text-left px-3 py-2 rounded-lg border-2 transition-colors ${on ? 'border-indigo-500 bg-white' : 'border-transparent bg-white/60 hover:border-gray-300'}`}
                         >
                             <span className="flex items-center justify-between gap-2">
-                                <span className="text-sm font-semibold text-gray-900">{op.cuotas === 1 ? '1 pago' : `${op.cuotas} cuotas`}</span>
-                                <span className={`text-[11px] font-medium px-1.5 py-0.5 rounded ${op.interes > 0 ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>
+                                <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">{op.cuotas === 1 ? '1 pago' : `${op.cuotas} cuotas`}</span>
+                                <span className={`whitespace-nowrap text-[11px] font-medium px-1.5 py-0.5 rounded ${op.interes > 0 ? 'bg-amber-50 text-amber-700' : 'bg-green-50 text-green-700'}`}>
                                     {op.interes > 0 ? `+${op.interes}%` : 'Sin interés'}
                                 </span>
                             </span>
-                            {!compact && (
+                            {(
                                 <span className="block text-xs text-gray-600 mt-0.5">
-                                    {op.cuotas > 1 ? `${op.cuotas} × ${formatCurrency(c.cuota)} · ` : ''}Total {formatCurrency(c.total)}
+                                    {op.cuotas > 1 ? `${op.cuotas} × ${formatCurrency(Math.ceil(c.cuota))} · ` : ''}Total {formatCurrency(c.total)}
                                 </span>
                             )}
                         </button>

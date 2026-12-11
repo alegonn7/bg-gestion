@@ -130,7 +130,7 @@ export default function CuotasTarjetaSection() {
                   <span className="text-gray-700">{pesos(c.total)}</span>
                 ) : (
                   <span className="text-gray-700">
-                    {cuotas} × {pesos(c.cuota)} <span className="text-gray-400">· total {pesos(c.total)}</span>
+                    {cuotas} × {pesos(Math.ceil(c.cuota))} <span className="text-gray-400">· total {pesos(c.total)}</span>
                   </span>
                 )}
                 {interes === 0 && cuotas > 1 && <span className="ml-2 text-xs font-medium text-green-700 bg-green-50 px-1.5 py-0.5 rounded">Sin interés</span>}

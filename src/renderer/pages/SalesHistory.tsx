@@ -744,7 +744,7 @@ export default function SalesHistory() {
                         <span>Método de pago:</span>
                         <span className="font-medium">
                           {sale.payment_method}
-                          {sale.card_installments ? ` · ${sale.card_installments === 1 ? '1 pago' : `${sale.card_installments} cuotas de ${formatCurrency((sale.card_amount || sale.total) / sale.card_installments)}`}` : ''}
+                          {sale.card_installments ? ` · ${sale.card_installments === 1 ? '1 pago' : `${sale.card_installments} cuotas de ${formatCurrency(Math.ceil((sale.card_amount || sale.total) / sale.card_installments))}`}` : ''}
                         </span>
                       </div>
                       {sale.payment_method.toLowerCase().includes('transfer') && sale.transfer_account_name && (
