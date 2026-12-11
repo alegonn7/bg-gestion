@@ -60,7 +60,7 @@ export default function CuotasTarjetaSection() {
     const plan = normalizarPlan(filas.map((f) => ({ cuotas: Number(f.cuotas), interes: Number(f.interes || 0) })))
     setGuardando(true)
     setError(null)
-    const { error } = await supabase.from('organizations').update({ credit_installments: plan }).eq('id', organization.id)
+    const { error } = await supabase.rpc('set_credit_installments', { p_plan: plan })
     setGuardando(false)
     if (error) {
       setError('No se pudo guardar. Revisá tu conexión e intentá de nuevo.')

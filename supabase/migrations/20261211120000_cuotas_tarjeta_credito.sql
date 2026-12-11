@@ -343,3 +343,48 @@ AS $function$
   FROM store_orders o
   WHERE o.id = p_store_order_id;
 $function$;
+
+-- 8. Guardar el plan de cuotas (dueño o admin). organizations solo deja actualizar al dueño, y
+-- un admin también configura la caja y la tienda: por eso una función propia, que además valida.
+CREATE OR REPLACE FUNCTION public.set_credit_installments(p_plan jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_org  uuid;
+  v_role text;
+  v_plan jsonb;
+BEGIN
+  SELECT organization_id, role::text INTO v_org, v_role FROM users WHERE auth_id = auth.uid();
+  IF v_org IS NULL THEN
+    RAISE EXCEPTION 'not_authenticated';
+  END IF;
+  IF v_role NOT IN ('owner', 'admin') THEN
+    RAISE EXCEPTION 'not_authorized';
+  END IF;
+  IF p_plan IS NULL OR jsonb_typeof(p_plan) <> 'array' OR jsonb_array_length(p_plan) > 24 THEN
+    RAISE EXCEPTION 'invalid_plan';
+  END IF;
+
+  -- Solo {cuotas entero 1..48, interes 0..500}, una fila por cantidad de cuotas, ordenado
+  SELECT coalesce(jsonb_agg(jsonb_build_object('cuotas', cuotas, 'interes', interes) ORDER BY cuotas), '[]'::jsonb)
+    INTO v_plan
+  FROM (
+    SELECT DISTINCT ON (cuotas) cuotas, interes
+    FROM (
+      SELECT (e->>'cuotas')::numeric::int AS cuotas, round((e->>'interes')::numeric, 2) AS interes
+      FROM jsonb_array_elements(p_plan) e
+    ) x
+    WHERE cuotas BETWEEN 1 AND 48 AND interes BETWEEN 0 AND 500
+    ORDER BY cuotas
+  ) y;
+
+  UPDATE organizations SET credit_installments = v_plan WHERE id = v_org;
+  RETURN v_plan;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.set_credit_installments(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_credit_installments(jsonb) TO authenticated;
