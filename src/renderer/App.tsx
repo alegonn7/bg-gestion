@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import UpdateChangelogModal from './components/UpdateChangelogModal'
+import NovedadesWeb from './components/NovedadesWeb'
 import { useAuthStore } from '@/store/auth'
 import { useNetworkStore } from '@/store/network'
 import Login from '@/pages/Login'
@@ -92,6 +93,8 @@ function App() {
       ) : (
         <Login />
       )}
+      {/* Web: aviso chico de novedades, una vez por dispositivo (escritorio usa el modal de abajo) */}
+      {!isLoading && isAuthenticated && !(isSupport && supportNeedsOrg) && <NovedadesWeb />}
       <UpdateChangelogModal
         isOpen={showChangelog}
         changelog={changelog}
