@@ -1,3 +1,9 @@
+Versión 1.3.7
+
+Mejoras
+- Nuevo: Presupuestos. Guardá el carrito como presupuesto, mandalo por WhatsApp o PDF y pasalo a venta cuando el cliente confirme.
+- Nuevo: cuotas con interés en tarjeta de crédito. Cargá tus cuotas en Configuración → Tarjeta de crédito y elegilas al cobrar.
+
 Versión 1.3.6
 
 Mejoras
