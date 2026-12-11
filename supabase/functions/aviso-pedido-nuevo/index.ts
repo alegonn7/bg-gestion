@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
       .update({ owner_notified_at: new Date().toISOString() })
       .eq("id", storeOrderId)
       .eq("status", "pending")
-      .in("payment_method", ["whatsapp", "transfer"])
+      .in("payment_method", ["whatsapp", "transfer", "credit_card"])
       .is("owner_notified_at", null)
       .gte("created_at", desde)
       .select("id")
@@ -58,6 +58,10 @@ Deno.serve(async (req) => {
     const siteUrl = Deno.env.get("ECOMERSE_SITE_URL")
     const pedidosUrl = siteUrl ? `${siteUrl}/admin/pedidos` : null
     const esTransferencia = order.payment_method === "transfer"
+    const esTarjeta = order.payment_method === "credit_card"
+    const cuotas = Number(order.card_installments) || 1
+    const recargo = Number(order.card_surcharge_amount) || 0
+    const cuotasTexto = cuotas > 1 ? `${cuotas} cuotas de ${formatArs(Number(order.total) / cuotas)}` : "1 pago"
 
     // Los pedidos por WhatsApp no guardan precio (el precio se arregla por chat), así que la
     // fila muestra el monto solo si existe.
@@ -68,6 +72,14 @@ Deno.serve(async (req) => {
           `<td style="padding:4px 0; text-align:right; white-space:nowrap;">${item.subtotal != null ? formatArs(item.subtotal) : ""}</td></tr>`,
       )
       .join("")
+    const shippingRow =
+      order.delivery_method === "shipping" && order.shipping_cost != null
+        ? `<tr><td style="padding:4px 8px 4px 0;">Envío</td><td style="padding:4px 0; text-align:right;">${Number(order.shipping_cost) === 0 ? "Gratis" : formatArs(order.shipping_cost)}</td></tr>`
+        : ""
+    const surchargeRow =
+      esTarjeta && recargo > 0
+        ? `<tr><td style="padding:4px 8px 4px 0;">Recargo ${cuotas} cuotas (+${order.card_surcharge_pct}%)</td><td style="padding:4px 0; text-align:right;">${formatArs(recargo)}</td></tr>`
+        : ""
     const totalRow =
       order.total != null
         ? `<tr><td style="padding:8px 8px 0 0; font-weight:bold;">Total</td>` +
@@ -79,13 +91,16 @@ Deno.serve(async (req) => {
         ? `<p><strong>Envío a:</strong> ${escapeHtml(order.shipping_street ?? "")} ${escapeHtml(order.shipping_number ?? "")}` +
           `${order.shipping_floor_apartment ? `, ${escapeHtml(order.shipping_floor_apartment)}` : ""}, ` +
           `${escapeHtml(order.shipping_city ?? "")}, ${escapeHtml(order.shipping_province ?? "")} (CP ${escapeHtml(order.shipping_postal_code ?? "")})</p>`
-        : esTransferencia
+        : esTransferencia || esTarjeta
           ? `<p><strong>Entrega:</strong> retira en el local</p>`
           : ""
     const contacto = [order.customer_name, order.customer_phone, order.customer_email].filter(Boolean).map((v) => escapeHtml(String(v)))
     const contactHtml = contacto.length ? `<p><strong>Contacto:</strong> ${contacto.join(" — ")}</p>` : ""
     const noteHtml = order.customer_note ? `<p><strong>Nota del cliente:</strong> ${escapeHtml(order.customer_note)}</p>` : ""
-    const introHtml = esTransferencia
+    const introHtml = esTarjeta
+      ? `<h2>Tenés un pedido nuevo</h2><p>Entró un pedido en ${escapeHtml(storeName)} para pagar con <strong>tarjeta de crédito en ${cuotasTexto}</strong>. ` +
+        `El cliente te va a escribir por WhatsApp para coordinar el pago. Cuando lo cobres, confirmalo desde Pedidos.</p>`
+      : esTransferencia
       ? `<h2>Tenés un pedido nuevo</h2><p>Entró un pedido para pagar por <strong>transferencia</strong> en ${escapeHtml(storeName)}. ` +
         `Cuando veas la plata en tu cuenta, confirmalo desde Pedidos.</p>`
       : `<h2>Tenés un pedido nuevo</h2><p>Un cliente armó este pedido en ${escapeHtml(storeName)} y te va a escribir por <strong>WhatsApp</strong> para cerrarlo.</p>`
@@ -95,7 +110,7 @@ Deno.serve(async (req) => {
       `<div style="font-family:sans-serif;">` +
       `<p style="color:#6b6b6b;">Pedido #${order.order_number}</p>` +
       introHtml +
-      `<table style="border-collapse:collapse; width:100%; max-width:480px;">${itemsHtml}${totalRow}</table>` +
+      `<table style="border-collapse:collapse; width:100%; max-width:480px;">${itemsHtml}${shippingRow}${surchargeRow}${totalRow}</table>` +
       deliveryHtml +
       contactHtml +
       noteHtml +
@@ -114,9 +129,42 @@ Deno.serve(async (req) => {
       if (!email) continue
       await sendEmail({
         to: email,
-        subject: `Nuevo pedido #${order.order_number} en ${storeName}${esTransferencia ? " (transferencia)" : " (WhatsApp)"}`,
+        subject: `Nuevo pedido #${order.order_number} en ${storeName}${esTarjeta ? ` (tarjeta, ${cuotas > 1 ? `${cuotas} cuotas` : "1 pago"})` : esTransferencia ? " (transferencia)" : " (WhatsApp)"}`,
         html,
         fromName: "BG Tienda",
+      })
+    }
+
+    // Tarjeta de crédito: además, al cliente le llega el detalle del pedido y cómo seguir (la
+    // tienda no cobra la tarjeta, el pago se coordina por WhatsApp).
+    if (esTarjeta && order.customer_email) {
+      const { data: settings } = await adminSupabase
+        .from("store_settings")
+        .select("whatsapp_number, store_name")
+        .eq("organization_id", order.organization_id)
+        .maybeSingle()
+      const nombreTienda = settings?.store_name || storeName
+      const numero = String(settings?.whatsapp_number ?? "").replace(/\D/g, "")
+      const mensaje =
+        `Hola ${nombreTienda}! Hice el pedido #${order.order_number} por ${formatArs(order.total)} y quiero pagarlo con tarjeta de crédito en ${cuotasTexto}.`
+      const waUrl = numero ? `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}` : null
+      const pedidoUrl = siteUrl && org?.slug ? `${siteUrl}/${org.slug}/pedido/${order.id}` : null
+      const clienteHtml =
+        `<div style="font-family:sans-serif;">` +
+        `<p style="color:#6b6b6b;">Pedido #${order.order_number}</p>` +
+        `<h2>¡Recibimos tu pedido!</h2>` +
+        `<p>Elegiste pagar con <strong>tarjeta de crédito en ${cuotasTexto}</strong>. El pago con tarjeta se coordina por WhatsApp con ${escapeHtml(nombreTienda)}: ` +
+        `escribinos mencionando el pedido #${order.order_number} y te pasamos cómo pagar.</p>` +
+        `<table style="border-collapse:collapse; width:100%; max-width:480px;">${itemsHtml}${shippingRow}${surchargeRow}${totalRow}</table>` +
+        deliveryHtml +
+        (waUrl ? `<p><a href="${waUrl}" style="display:inline-block;background:#1faa53;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold;">Coordinar el pago por WhatsApp</a></p>` : "") +
+        (pedidoUrl ? `<p><a href="${pedidoUrl}">Ver el estado del pedido</a></p>` : "") +
+        `</div>`
+      await sendEmail({
+        to: order.customer_email,
+        subject: `Tu pedido #${order.order_number} en ${nombreTienda}: coordinemos el pago con tarjeta`,
+        html: clienteHtml,
+        fromName: nombreTienda,
       })
     }
 

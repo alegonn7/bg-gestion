@@ -17,6 +17,12 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
+    id: '2026-12-11-cuotas',
+    items: [
+      'Nuevo: cuotas con interés en tarjeta de crédito. Cargá tus cuotas en Configuración → Tarjeta de crédito y elegilas al cobrar.',
+    ],
+  },
+  {
     id: '2026-12-10',
     items: [
       'Nuevo: Presupuestos. Guardá el carrito como presupuesto, mandalo por WhatsApp o PDF y pasalo a venta cuando el cliente confirme.',

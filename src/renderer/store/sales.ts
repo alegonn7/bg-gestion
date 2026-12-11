@@ -24,6 +24,10 @@ export interface Sale {
   payment_method: string
   cash_amount: number
   card_amount: number
+  /** Crédito en cuotas: cantidad, % y monto del recargo financiero (incluido en total) */
+  card_installments?: number | null
+  card_surcharge_pct?: number | null
+  card_surcharge_amount?: number
   transfer_account_id?: string | null
   status: 'completed' | 'voided'
   items: SaleItem[]
@@ -117,6 +121,9 @@ export const useSalesStore = create<SalesState>((set, get) => ({
           payment_method,
           cash_amount,
           card_amount,
+          card_installments,
+          card_surcharge_pct,
+          card_surcharge_amount,
           transfer_account_id,
           status,
           created_at,
@@ -204,6 +211,9 @@ export const useSalesStore = create<SalesState>((set, get) => ({
         payment_method: sale.payment_method,
         cash_amount: sale.cash_amount,
         card_amount: sale.card_amount,
+        card_installments: sale.card_installments ?? null,
+        card_surcharge_pct: sale.card_surcharge_pct ?? null,
+        card_surcharge_amount: Number(sale.card_surcharge_amount) || 0,
         transfer_account_id: sale.transfer_account_id,
         status: sale.status || 'completed',
         items: (sale.sale_items || []).map((item: any) => ({

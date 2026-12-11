@@ -50,6 +50,8 @@ export interface Organization {
   razon_social?: string | null
   condicion_iva?: string | null
   punto_venta?: number | null
+  /** Plan de cuotas con interés para tarjeta de crédito (igual para todos los productos) */
+  credit_installments?: { cuotas: number; interes: number }[] | null
 }
 
 export interface User {

@@ -241,6 +241,13 @@ export default function SalesHistory() {
       yPos += 5
     }
 
+    // Recargo por cuotas (tarjeta de crédito)
+    if ((sale.card_surcharge_amount ?? 0) > 0) {
+      doc.text(`Recargo financiero (${sale.card_installments} cuotas):`, 5, yPos)
+      doc.text(`+${formatCurrency(sale.card_surcharge_amount ?? 0)}`, 75, yPos, { align: 'right' })
+      yPos += 5
+    }
+
     // Línea antes del total
     doc.line(5, yPos, 75, yPos)
     yPos += 5
@@ -255,7 +262,7 @@ export default function SalesHistory() {
     // Método de pago
     doc.setFontSize(9)
     doc.setFont('helvetica', 'normal')
-    doc.text(`Metodo de pago: ${sale.payment_method}`, 5, yPos)
+    doc.text(`Metodo de pago: ${sale.payment_method}${sale.card_installments && sale.card_installments > 1 ? ` en ${sale.card_installments} cuotas` : ''}`, 5, yPos)
     yPos += 6
 
     // Empleado
@@ -723,13 +730,22 @@ export default function SalesHistory() {
                           <span>-{formatCurrency(sale.discount)}</span>
                         </div>
                       )}
+                      {(sale.card_surcharge_amount ?? 0) > 0 && (
+                        <div className="flex justify-between text-sm text-indigo-700">
+                          <span>Recargo {sale.card_installments} cuotas (+{sale.card_surcharge_pct}%):</span>
+                          <span>+{formatCurrency(sale.card_surcharge_amount ?? 0)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-lg font-bold pt-1 border-t">
                         <span>Total:</span>
                         <span className={isVoided ? 'text-red-400 line-through' : 'text-blue-600'}>{formatCurrency(sale.total)}</span>
                       </div>
                       <div className="flex justify-between text-sm text-gray-600 pt-2">
                         <span>Método de pago:</span>
-                        <span className="font-medium">{sale.payment_method}</span>
+                        <span className="font-medium">
+                          {sale.payment_method}
+                          {sale.card_installments ? ` · ${sale.card_installments === 1 ? '1 pago' : `${sale.card_installments} cuotas de ${formatCurrency(Math.ceil((sale.card_amount || sale.total) / sale.card_installments))}`}` : ''}
+                        </span>
                       </div>
                       {sale.payment_method.toLowerCase().includes('transfer') && sale.transfer_account_name && (
                         <div className="flex justify-between text-sm text-blue-700">
