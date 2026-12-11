@@ -13,6 +13,7 @@ import {
 } from '@/lib/offline'
 import { useSalesStore } from './sales'
 import { useReportsStore } from './reports'
+import { useCuotaStore } from './cuota'
 
 interface AuthState {
   user: User | null
@@ -38,6 +39,13 @@ interface AuthState {
   /** Empresas entre las que puede elegir el super admin (para el selector) */
   supportEmpresas: { id: string; name: string }[]
 
+  /**
+   * La cuota de Binary Goats venció y la cuenta quedó suspendida (cobro por el sistema). El dueño y
+   * los administradores entran igual, pero solo ven Mi suscripción para poder pagar; el resto de los
+   * roles ve un aviso. Se reactiva sola al acreditarse el pago.
+   */
+  cuentaSuspendida: boolean
+
   // Actions
   login: (email: string, password: string) => Promise<void>
   /** Entra a una empresa en modo soporte (solo lectura). Queda registrado en el servidor. */
@@ -52,6 +60,8 @@ interface AuthState {
   actualizarMiNombre: (nombre: string) => Promise<void>
   /** Cambia la contraseña propia, confirmando antes la actual */
   cambiarMiClave: (actual: string, nueva: string) => Promise<void>
+  /** Relee el estado de la cuenta (suspendida, atrasada, al día) sin volver a iniciar sesión */
+  refrescarEstadoCuenta: () => Promise<void>
 }
 
 /** Datos que se guardan localmente para poder ingresar y operar sin conexión */
@@ -86,10 +96,18 @@ async function loadProfile(authId: string) {
 
   const org = userData.organizations as Organization
 
+  // Cuenta suspendida por la cuota (cobro por el sistema): el dueño y los administradores entran
+  // para pagar desde Mi suscripción. Las que arreglan la cuota por fuera se bloquean como siempre.
+  const suspendidaPorCuota =
+    userData.is_active &&
+    org.subscription_status === 'suspended' &&
+    ['owner', 'admin'].includes(userData.role) &&
+    (await cobroPorSistema(org.id))
+
   // Sin acceso: se cierra la sesión y esta computadora deja de permitir el ingreso sin conexión
   const sinAcceso = !userData.is_active
     ? 'Tu usuario está desactivado. Pedile al dueño del negocio que lo vuelva a activar.'
-    : org.subscription_status === 'suspended'
+    : org.subscription_status === 'suspended' && !suspendidaPorCuota
       ? 'Tu cuenta está suspendida. Contacta al administrador.'
       : org.subscription_status === 'pending'
         ? 'Tu cuenta todavía no tiene un pago confirmado.'
@@ -115,13 +133,27 @@ async function loadProfile(authId: string) {
   const branch = (userData.branches as Branch | null) || null
   const selectedBranch = branch || (branches.length > 0 ? branches[0] : null)
 
+  // Suspendida: no se deja ingresar sin conexión con estos datos
+  if (suspendidaPorCuota) await clearOfflineCredentials(userData.email)
+
   return {
     user: userData as User,
     organization: org,
     branch,
     branches,
     selectedBranch,
+    cuentaSuspendida: !!suspendidaPorCuota,
   }
+}
+
+/** La empresa está en el cobro por el sistema (la fila la leen el dueño y los administradores) */
+async function cobroPorSistema(organizationId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('platform_subscriptions')
+    .select('gestion_externa')
+    .eq('organization_id', organizationId)
+    .maybeSingle()
+  return !!data && !data.gestion_externa
 }
 
 /**
@@ -230,6 +262,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isSupport: false,
   supportNeedsOrg: false,
   supportEmpresas: [],
+  cuentaSuspendida: false,
 
   setDeviceId: (id: string) => {
     set({ deviceId: id })
@@ -304,8 +337,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         lastOnlineAt: Math.floor(Date.now() / 1000),
       })
 
-      // 3. Guardar credenciales + perfil para poder ingresar sin conexión
-      await saveOfflineCredentials(email, password, buildSnapshot(profile))
+      // 3. Guardar credenciales + perfil para poder ingresar sin conexión (no si está suspendida)
+      if (!profile.cuentaSuspendida) await saveOfflineCredentials(email, password, buildSnapshot(profile))
 
       // 4. Actualizar last_login
       await supabase
@@ -365,7 +398,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     useSalesStore.getState().reset()
     useReportsStore.getState().reset()
+    useCuotaStore.getState().limpiar()
     set({
+      cuentaSuspendida: false,
       user: null,
       organization: null,
       branch: null,
@@ -412,7 +447,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Refrescar la copia local del perfil (sin tocar la contraseña guardada)
       const email = profile.user.email || session.user.email || ''
-      if (email) {
+      if (email && !profile.cuentaSuspendida) {
         await touchOfflineSnapshot(email, buildSnapshot(profile))
       }
 
@@ -535,5 +570,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     // El ingreso sin conexión en esta computadora pasa a usar la contraseña nueva
     await saveOfflineCredentials(user.email, nueva, buildSnapshot({ user, organization, branch, branches, selectedBranch }))
+  },
+
+  refrescarEstadoCuenta: async () => {
+    const { organization, isOffline, isSupport, isAuthenticated } = get()
+    if (!organization || isOffline || isSupport || !isAuthenticated) return
+    const { data, error } = await supabase
+      .from('organizations')
+      .select('subscription_status')
+      .eq('id', organization.id)
+      .maybeSingle()
+    if (error || !data) return
+    const actual = get().organization
+    if (!actual || actual.id !== organization.id) return
+    // Suspendida con la app abierta: se muestra la pantalla de cuenta suspendida (el dueño y los
+    // administradores pueden pagar ahí; el resto ve el aviso). Al reactivarse vuelve todo.
+    set({
+      organization: { ...actual, subscription_status: data.subscription_status },
+      cuentaSuspendida: data.subscription_status === 'suspended',
+    })
   },
 }))

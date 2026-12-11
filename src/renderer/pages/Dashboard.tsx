@@ -2,7 +2,7 @@ import SuppliersPage from './Suppliers'
 import { useAuthStore } from '@/store/auth'
 import { useReportsStore } from '@/store/reports'
 import { useSalesStore } from '@/store/sales'
-import { Package, LayoutDashboard, Building2, Users, Settings, LogOut, BarChart3, BookOpen, CreditCard, Receipt, ChevronLeft, ChevronRight, Menu, X, AlertTriangle, TrendingUp, DollarSign, ShoppingCart, ArrowUp, ArrowDown, Wallet, ScanLine, FileText, Sparkles, Calculator, WifiOff, Truck, FileSignature } from 'lucide-react'
+import { Package, LayoutDashboard, Building2, Users, Settings, LogOut, BarChart3, BookOpen, CreditCard, Receipt, ChevronLeft, ChevronRight, Menu, X, AlertTriangle, TrendingUp, DollarSign, ShoppingCart, ArrowUp, ArrowDown, Wallet, ScanLine, FileText, Sparkles, Calculator, WifiOff, Truck, BadgeDollarSign, FileSignature } from 'lucide-react'
 import { useState, useEffect, useMemo } from 'react'
 import Products from './Products'
 import MasterCatalog from './MasterCatalog'
@@ -20,6 +20,9 @@ import AccountingPage from './Accounting'
 import RemitosPage from './Remitos'
 import PresupuestosPage from './Presupuestos'
 import OfflineBanner from '@/components/OfflineBanner'
+import AvisoCuota from '@/components/AvisoCuota'
+import MiSuscripcion from '@/components/MiSuscripcion'
+import { cobroPorSistema, useCuotaStore } from '@/store/cuota'
 import { useNetworkStore } from '@/store/network'
 import { useProductsStore } from '@/store/products'
 import { useCategoriesStore } from '@/store/categories'
@@ -28,7 +31,7 @@ import { useDollarStore } from '@/store/dollar'
 import { InstallAppButton } from '@/components/InstallAppButton'
 import logoImg from '@/assets/logo.png'
 
-type Page = 'dashboard' | 'products' | 'master-catalog' | 'branches' | 'users' | 'reports' | 'pos' | 'sales-history' | 'settings' | 'cash-register' | 'scanner' | 'suppliers' | 'fiscal' | 'extras' | 'accounting' | 'remitos' | 'presupuestos'
+type Page = 'dashboard' | 'suscripcion' | 'products' | 'master-catalog' | 'branches' | 'users' | 'reports' | 'pos' | 'sales-history' | 'settings' | 'cash-register' | 'scanner' | 'suppliers' | 'fiscal' | 'extras' | 'accounting' | 'remitos' | 'presupuestos'
 
 /** Secciones que funcionan con la caché local, sin internet */
 const OFFLINE_PAGES: Page[] = ['products', 'scanner']
@@ -38,6 +41,7 @@ export default function Dashboard() {
   const { isOnline } = useNetworkStore()
   const { lowStockCount, outOfStockCount, fetchReports } = useReportsStore()
   const [currentPage, setCurrentPage] = useState<Page>('dashboard')
+  const cuotaPorSistema = cobroPorSistema(useCuotaStore(s => s.sub))
   const [sidebarCollapsedPref, setSidebarCollapsed] = useState(false)
   // En celular el menú es un panel que se abre con el botón ☰ y tapa el contenido
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -91,6 +95,8 @@ export default function Dashboard() {
     { id: 'branches' as Page, label: 'Sucursales', icon: Building2, roles: ['owner', 'admin'] },
     { id: 'users' as Page, label: 'Usuarios', icon: Users, roles: ['owner', 'admin', 'manager'] },
     { id: 'extras' as Page, label: 'Extras', icon: Sparkles, roles: ['owner', 'admin', 'manager'] },
+    // Solo si la cuota se cobra por el sistema (las empresas con la cuota por fuera no lo ven)
+    ...(cuotaPorSistema ? [{ id: 'suscripcion' as Page, label: 'Mi suscripción', icon: BadgeDollarSign, roles: ['owner', 'admin'] }] : []),
     { id: 'settings' as Page, label: 'Configuración', icon: Settings },
   ]
 
@@ -133,6 +139,16 @@ export default function Dashboard() {
         return <ExtrasPage />
       case 'settings':
         return <SettingsPage />
+      case 'suscripcion':
+        return (
+          <div className="p-4 md:p-6 max-w-3xl mx-auto">
+            <div className="mb-6">
+              <h1 className="text-2xl font-bold text-gray-900">Mi suscripción</h1>
+              <p className="text-gray-500 mt-1">Tu plan, tu cuota y tus pagos</p>
+            </div>
+            <MiSuscripcion />
+          </div>
+        )
       case 'dashboard':
         return <DashboardHome />
       default:
@@ -319,6 +335,7 @@ export default function Dashboard() {
           </div>
         </header>
         <OfflineBanner />
+        {currentPage !== 'suscripcion' && <AvisoCuota onPagar={() => setCurrentPage('suscripcion')} />}
         <div className="flex-1 overflow-auto">
           {renderContent()}
         </div>
