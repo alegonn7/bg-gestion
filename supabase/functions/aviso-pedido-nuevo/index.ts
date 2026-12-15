@@ -7,6 +7,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2"
 import { sendEmail } from "../_shared/email.ts"
+import { orderNotificationEmails } from "../_shared/avisos-pedidos.ts"
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -117,16 +118,9 @@ Deno.serve(async (req) => {
       linkHtml +
       `</div>`
 
-    const { data: staff } = await adminSupabase
-      .from("users")
-      .select("auth_id")
-      .eq("organization_id", order.organization_id)
-      .in("role", ["owner", "admin"])
+    const destinatarios = await orderNotificationEmails(adminSupabase, order.organization_id)
 
-    for (const row of (staff ?? []) as { auth_id: string }[]) {
-      const { data: authUser } = await adminSupabase.auth.admin.getUserById(row.auth_id)
-      const email = authUser?.user?.email
-      if (!email) continue
+    for (const email of destinatarios) {
       await sendEmail({
         to: email,
         subject: `Nuevo pedido #${order.order_number} en ${storeName}${esTarjeta ? ` (tarjeta, ${cuotas > 1 ? `${cuotas} cuotas` : "1 pago"})` : esTransferencia ? " (transferencia)" : " (WhatsApp)"}`,

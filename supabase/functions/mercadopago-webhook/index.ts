@@ -8,6 +8,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2"
 import { hmacSha256Hex } from "../_shared/crypto.ts"
 import { sendEmail } from "../_shared/email.ts"
+import { orderNotificationEmails } from "../_shared/avisos-pedidos.ts"
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -227,16 +228,9 @@ async function sendOrderConfirmationEmails(adminSupabase: SupabaseClient, storeO
       })
     }
 
-    const { data: staff } = await adminSupabase
-      .from("users")
-      .select("auth_id")
-      .eq("organization_id", order.organization_id)
-      .in("role", ["owner", "admin"])
+    const destinatarios = await orderNotificationEmails(adminSupabase, order.organization_id)
 
-    for (const row of (staff ?? []) as { auth_id: string }[]) {
-      const { data: authUser } = await adminSupabase.auth.admin.getUserById(row.auth_id)
-      const email = authUser?.user?.email
-      if (!email) continue
+    for (const email of destinatarios) {
       await sendEmail({
         to: email,
         subject: `Nuevo pedido #${order.order_number} en ${storeName}`,
@@ -270,11 +264,7 @@ async function sendPaymentWithoutStockAlert(adminSupabase: SupabaseClient, store
     const pedidosUrl = siteUrl && org?.slug ? `${siteUrl}/${org.slug}/admin/pedidos` : null
     const storeName = org?.name ?? "tu tienda"
 
-    const { data: staff } = await adminSupabase
-      .from("users")
-      .select("auth_id")
-      .eq("organization_id", order.organization_id)
-      .in("role", ["owner", "admin"])
+    const destinatarios = await orderNotificationEmails(adminSupabase, order.organization_id)
 
     const html =
       `<div style="font-family:sans-serif;">` +
@@ -286,10 +276,7 @@ async function sendPaymentWithoutStockAlert(adminSupabase: SupabaseClient, store
       (pedidosUrl ? `<p><a href="${pedidosUrl}">Ver el pedido en /admin/pedidos</a></p>` : "") +
       `</div>`
 
-    for (const row of (staff ?? []) as { auth_id: string }[]) {
-      const { data: authUser } = await adminSupabase.auth.admin.getUserById(row.auth_id)
-      const email = authUser?.user?.email
-      if (!email) continue
+    for (const email of destinatarios) {
       await sendEmail({
         to: email,
         subject: `⚠️ Pedido #${order.order_number} pagado sin stock — requiere atención`,
