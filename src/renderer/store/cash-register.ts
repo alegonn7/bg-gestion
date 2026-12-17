@@ -247,8 +247,19 @@ export const useCashRegisterStore = create<CashRegisterState>((set, get) => ({
       let extraIncomes = 0
       let extraExpenses = 0
       try {
-        const { useExtraMovementsStore } = await import('./extra-movements')
-        const extraMovements = useExtraMovementsStore.getState().movements.filter(m => m.cash_register_id === current.id)
+        // Se leen de la base (antes se usaba lo cargado en pantalla, que quedaba vacío si nunca se
+        // abría la ventana de movimientos, o desactualizado si otra sucursal le mandó efectivo).
+        const { data: emData, error: emError } = await supabase
+          .from('extra_movements')
+          .select('type, amount, source')
+          .eq('cash_register_id', current.id)
+        let extraMovements: { type: string; amount: number; source: string | null }[]
+        if (emError) {
+          const { useExtraMovementsStore } = await import('./extra-movements')
+          extraMovements = useExtraMovementsStore.getState().movements.filter(m => m.cash_register_id === current.id)
+        } else {
+          extraMovements = (emData || []).map((m: any) => ({ ...m, amount: Number(m.amount) || 0 }))
+        }
         // Solo contar ingresos que vienen de la caja física
         extraIncomes = extraMovements.filter(m => m.type === 'ingreso' && (m.source === 'cash' || !m.source)).reduce((sum, m) => sum + m.amount, 0)
         // Solo contar gastos que vienen de la caja física

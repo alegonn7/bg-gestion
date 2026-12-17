@@ -490,7 +490,7 @@ export default function InventoryMovementModal({ product, isOpen, onClose }: Inv
               {isPurchase && purchaseCost && parseFloat(purchaseCost) > 0 && (
                 <div className="mt-2 pt-2 border-t border-green-200 text-xs text-green-700">
                   Egreso: <strong>${parseFloat(purchaseCost).toFixed(2)}</strong>
-                  {' — '}{paymentSource === 'cash' ? '💵 Caja actual' : paymentSource === 'bank' ? '🏦 Transferencia' : '💵 Efectivo (fuera)'}
+                  {' — '}{paymentSource === 'cash' ? '💵 Caja actual' : paymentSource === 'bank' ? '🏦 Transferencia' : '💵 Caja fuerte / fuera'}
                 </div>
               )}
               {newStock < 0 && (

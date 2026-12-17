@@ -3,7 +3,7 @@ import {
   RefreshCw, TrendingUp, TrendingDown, DollarSign, Wallet,
   CreditCard, Building2, FileText, ArrowUpRight, ArrowDownRight,
   Download, Minus, ShoppingCart, Search, Package, X, ChevronRight,
-  Plus, BookOpen
+  Plus, BookOpen, ArrowLeftRight
 } from 'lucide-react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -15,6 +15,8 @@ import { useFiscalStore } from '@/store/fiscal'
 import { useTransferAccounts } from '@/store/transfer-accounts'
 import * as Papa from 'papaparse'
 import { fechaLocalISO } from '@/lib/fechas'
+import MoverDineroModal from '@/components/MoverDineroModal'
+import { useCashRegisterStore } from '@/store/cash-register'
 
 // Si la facturación está activa se lee de la configuración fiscal: la organización cargada al
 // iniciar sesión no se entera si se activó después
@@ -234,7 +236,7 @@ function getMovementsForAccount(
 
 const SOURCE_OPTIONS = [
   { value: 'cash',     label: '💵 Efectivo (caja)' },
-  { value: 'personal', label: '💵 Efectivo (fuera)' },
+  { value: 'personal', label: '💵 Caja fuerte / fuera' },
   { value: 'bank',     label: '🏦 Transferencia' },
   { value: 'other',    label: '📌 Otro' },
 ]
@@ -510,6 +512,7 @@ function GastosTab() {
             <tbody className="divide-y divide-gray-50">
               {pagedMovements.map(m => {
                 const catLabel = m.categoria === 'ventas' ? 'Ventas'
+                  : m.categoria === 'movimiento_interno' ? 'Movimiento interno'
                   : [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES].find(c => c.value === m.categoria)?.label
                 return (
                   <tr key={m.id} className="hover:bg-gray-50">
@@ -559,6 +562,28 @@ function CuentasTab() {
   const [realAmount, setRealAmount] = useState('')
   const [adjustSaving, setAdjustSaving] = useState(false)
   const [adjustError, setAdjustError] = useState('')
+  const [moverDinero, setMoverDinero] = useState(false)
+  const { currentRegister, fetchCurrentRegister } = useCashRegisterStore()
+  useEffect(() => { fetchCurrentRegister() }, [fetchCurrentRegister])
+
+  const barraMover = (
+    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-3">
+      <p className="text-xs text-gray-500">¿Pasaste plata de un lugar a otro (caja fuerte, banco, otra caja)? Registralo acá: no cuenta como venta ni gasto.</p>
+      <button
+        onClick={() => setMoverDinero(true)}
+        className="self-start md:self-auto flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium whitespace-nowrap"
+      >
+        <ArrowLeftRight className="w-4 h-4" /> Mover dinero
+      </button>
+      {moverDinero && (
+        <MoverDineroModal
+          cajaActualId={currentRegister?.id}
+          onClose={() => setMoverDinero(false)}
+          onSaved={() => { const st = useAccountingStore.getState(); st.fetchAccountingData(st.startDate, st.endDate) }}
+        />
+      )}
+    </div>
+  )
 
   const movements = useMemo(
     () => selected ? getMovementsForAccount(selected.account_id, rawSales, rawExtraMovements) : [],
@@ -607,10 +632,13 @@ function CuentasTab() {
 
   if (bankBalances.length === 0)
     return (
+      <>
+      {barraMover}
       <div className="text-center py-16">
         <Building2 className="w-12 h-12 text-gray-300 mx-auto mb-3" />
         <p className="text-gray-500">No hay movimientos en el período</p>
       </div>
+      </>
     )
 
   return (
@@ -676,6 +704,7 @@ function CuentasTab() {
       </div>
     )}
 
+    {barraMover}
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Lista de cuentas */}
       <div className="space-y-2">
