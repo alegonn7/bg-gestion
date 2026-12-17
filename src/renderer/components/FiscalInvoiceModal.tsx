@@ -182,7 +182,7 @@ export default function FiscalInvoiceModal({ sale, onClose }: Props) {
                 <p className="font-medium text-gray-700 mb-2">Venta a facturar</p>
                 {sale.items.map((item, i) => (
                   <div key={i} className="flex justify-between text-gray-600">
-                    <span>{item.quantity}x {item.product_name}</span>
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{item.quantity}x {item.product_name}</span>
                     <span>{formatCurrency(item.subtotal)}</span>
                   </div>
                 ))}

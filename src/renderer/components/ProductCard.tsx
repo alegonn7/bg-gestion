@@ -3,6 +3,7 @@ import type { Product } from '@/store/products'
 import { useDollarStore } from '@/store/dollar'
 import { gananciaSobreCosto } from '@/lib/ganancia'
 import { formatPesos } from '@/lib/money'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 interface ProductCardProps {
   product: Product
@@ -35,8 +36,8 @@ export default function ProductCard({ product, onClick }: ProductCardProps) {
       {/* Header */}
       <div className="flex flex-wrap-reverse items-end justify-between gap-2 mb-3">
         <div className="grow basis-36 min-w-0">
-          <h3 className="font-semibold text-gray-900 text-lg mb-1 break-words">
-            {displayName || 'Sin nombre'}
+          <h3 className="font-semibold text-gray-900 text-lg mb-1 [overflow-wrap:anywhere]">
+            {nombreCortable(displayName) || 'Sin nombre'}
           </h3>
 
           {displayBarcode && (

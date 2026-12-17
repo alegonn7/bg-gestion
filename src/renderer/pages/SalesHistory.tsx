@@ -710,7 +710,7 @@ export default function SalesHistory() {
                       {sale.items.map((item, index: number) => (
                         <div key={index} className="flex items-center justify-between gap-3 text-sm">
                           <div className="flex-1 min-w-0">
-                            <span className={`font-medium ${isVoided ? 'line-through text-gray-400' : ''}`}>{item.product_name}</span>
+                            <span className={`font-medium min-w-0 [overflow-wrap:anywhere] ${isVoided ? 'line-through text-gray-400' : ''}`}>{item.product_name}</span>
                             <span className="text-gray-500 ml-2">
                               x{item.quantity} × {formatCurrency(item.price)}
                             </span>

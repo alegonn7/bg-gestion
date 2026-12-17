@@ -12,6 +12,7 @@ import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import CheckoutModal from '@/components/CheckoutModal'
 import GuardarPresupuestoModal from '@/components/GuardarPresupuestoModal'
 import { numeroPresupuesto } from '@/lib/presupuestos'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 export default function POS() {
   const {
@@ -327,10 +328,10 @@ export default function POS() {
                       playScanError()
                     }
                   }}
-                  className="bg-white p-4 rounded-xl border border-gray-200 hover:border-blue-500 hover:shadow-lg transition text-left"
+                  className="bg-white p-4 rounded-xl border border-gray-200 hover:border-blue-500 hover:shadow-lg transition text-left min-w-0"
                 >
-                  <h3 className="font-semibold text-gray-900 line-clamp-2 mb-1 text-sm">
-                    {product.product?.name}
+                  <h3 className="font-semibold text-gray-900 line-clamp-2 mb-1 text-sm [overflow-wrap:anywhere]">
+                    {nombreCortable(product.product?.name)}
                   </h3>
                   {product.barcode && (
                     <p className="text-xs text-gray-400 font-mono mb-2">{product.barcode}</p>
@@ -444,9 +445,9 @@ export default function POS() {
                 return (
                 <div key={item.product.id} className="bg-gray-50 rounded-lg p-3">
                   <div className="flex items-start justify-between mb-2">
-                    <div className="flex-1">
-                      <h3 className="font-medium text-sm">
-                        {item.product.product?.name}
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-medium text-sm [overflow-wrap:anywhere]">
+                        {nombreCortable(item.product.product?.name)}
                       </h3>
                       <p className="text-xs text-gray-500">
                         {priceMode === 'usd'

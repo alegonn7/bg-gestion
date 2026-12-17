@@ -4,6 +4,7 @@ import { useDollarStore } from '@/store/dollar'
 import { gananciaSobreCosto } from '@/lib/ganancia'
 import { formatPesos } from '@/lib/money'
 import ProductPhotos from '@/components/ProductPhotos'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 interface ProductDetailModalProps {
   product: Product | null
@@ -51,9 +52,9 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
       <div className="bg-white rounded-lg max-w-3xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-start justify-between p-4 md:p-6 border-b border-gray-200">
-          <div className="flex-1">
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">
-              {displayName}
+          <div className="flex-1 min-w-0">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2 [overflow-wrap:anywhere]">
+              {nombreCortable(displayName)}
             </h2>
             {displayBarcode && (
               <div className="flex items-center gap-2 text-gray-600">
