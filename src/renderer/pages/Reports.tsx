@@ -454,7 +454,7 @@ export default function Reports() {
                         <tr key={p.product_id} className="border-b last:border-0 hover:bg-gray-50">
                           <td className="py-3 px-3 text-gray-400">{i + 1}</td>
                           <td className="py-3 px-3">
-                            <p className="font-medium">{p.product_name}</p>
+                            <p className="font-medium [overflow-wrap:anywhere]">{p.product_name}</p>
                             {p.barcode && <p className="text-xs text-gray-400">{p.barcode}</p>}
                           </td>
                           <td className="py-3 px-3 text-gray-600">{p.category_name || '—'}</td>
@@ -615,7 +615,7 @@ export default function Reports() {
                         <tr key={alert.product_id} className={alert.stock_quantity === 0 ? 'bg-red-50' : 'bg-yellow-50'}>
                           <td className="py-3 px-4">
                             <div>
-                              <p className="font-medium">{alert.product_name}</p>
+                              <p className="font-medium [overflow-wrap:anywhere]">{alert.product_name}</p>
                               {alert.barcode && <p className="text-sm text-gray-500">{alert.barcode}</p>}
                             </div>
                           </td>
@@ -714,7 +714,7 @@ export default function Reports() {
                       {deadStock.map((p) => (
                         <tr key={p.product_id} className="border-b last:border-0 hover:bg-gray-50">
                           <td className="py-3 px-3">
-                            <p className="font-medium">{p.product_name}</p>
+                            <p className="font-medium [overflow-wrap:anywhere]">{p.product_name}</p>
                             {p.barcode && <p className="text-xs text-gray-400">{p.barcode}</p>}
                           </td>
                           <td className="py-3 px-3 text-gray-600">{p.category_name || '—'}</td>

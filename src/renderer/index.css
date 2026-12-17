@@ -64,5 +64,7 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
+    /* Nombres largos sin espacios no se salen de su tarjeta o columna */
+    overflow-wrap: break-word;
   }
 }

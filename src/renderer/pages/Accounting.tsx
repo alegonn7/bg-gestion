@@ -1498,7 +1498,7 @@ function ComprasTab() {
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className="font-medium text-gray-800">{p.product_name}</span>
+                    <span className="font-medium text-gray-800 min-w-0 [overflow-wrap:anywhere]">{p.product_name}</span>
                     {p.barcode && <span className="ml-1.5 text-gray-400 font-mono">{p.barcode}</span>}
                   </td>
                   <td className="px-3 py-2.5">

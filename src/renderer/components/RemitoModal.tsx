@@ -6,6 +6,7 @@ import { useRemitosStore, descargarRemitoPdf, type DisponibilidadR, type NuevoRe
 import { CameraScanButton, type CameraScanResult } from './CameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import { MOTIVOS_REMITO, numeroRemito, type ItemRemito, type MotivoRemito, type Remito } from '@/lib/remitos'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 interface Props {
   inicial?: Partial<NuevoRemito>
@@ -258,8 +259,8 @@ export default function RemitoModal({ inicial, onClose, onCreado }: Props) {
                           onClick={() => agregarProducto(p.barcode || '', p.product?.name || '', p.price_sale ?? null)}
                           className="w-full text-left px-3 py-2 text-sm hover:bg-emerald-50 flex justify-between gap-2"
                         >
-                          <span>{p.product?.name}</span>
-                          <span className="text-xs text-gray-400">{p.barcode}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{nombreCortable(p.product?.name)}</span>
+                          <span className="shrink-0 text-xs text-gray-400">{p.barcode}</span>
                         </button>
                       ))}
                     </div>

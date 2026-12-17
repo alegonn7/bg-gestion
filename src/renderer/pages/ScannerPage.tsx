@@ -8,6 +8,7 @@ import { canUseCameraScanner } from '@/lib/cameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import { formatSyncAge } from '@/lib/offline'
 import ProductPhotos from '@/components/ProductPhotos'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 export default function ScannerPage() {
   const { products, fetchProducts, isFromCache, lastSyncAt } = useProductsStore()
@@ -117,10 +118,10 @@ export default function ScannerPage() {
             <div className="max-w-3xl mx-auto space-y-6">
               {/* Nombre y código */}
               <div className="bg-white rounded-xl shadow-sm border p-4 md:p-6">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h2 className="text-2xl font-bold text-gray-900">
-                      {scannedProduct.product?.name || 'Sin nombre'}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="text-2xl font-bold text-gray-900 [overflow-wrap:anywhere]">
+                      {nombreCortable(scannedProduct.product?.name) || 'Sin nombre'}
                     </h2>
                     {scannedProduct.product?.description && (
                       <p className="text-gray-500 mt-1">{scannedProduct.product.description}</p>
@@ -264,8 +265,8 @@ export default function ScannerPage() {
               <div className="divide-y divide-gray-100">
                 {scanHistory.map((item, i) => (
                   <div key={i} className="px-4 py-3 hover:bg-gray-50">
-                    <p className={`text-sm font-medium ${item.name ? 'text-gray-900' : 'text-red-600'}`}>
-                      {item.name || 'No encontrado'}
+                    <p className={`text-sm font-medium [overflow-wrap:anywhere] ${item.name ? 'text-gray-900' : 'text-red-600'}`}>
+                      {nombreCortable(item.name) || 'No encontrado'}
                     </p>
                     <div className="flex items-center justify-between mt-1">
                       <span className="text-xs font-mono text-gray-500">{item.barcode}</span>

@@ -2,6 +2,7 @@ import { X, Store, Package, DollarSign, TrendingUp, BarChart, Calendar } from 'l
 import type { MasterProduct } from '@/store/master-catalog'
 import { gananciaSobreCosto } from '@/lib/ganancia'
 import { formatPesos } from '@/lib/money'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 interface MasterProductDetailModalProps {
   product: MasterProduct | null
@@ -21,13 +22,13 @@ export default function MasterProductDetailModal({ product, isOpen, onClose }: M
       <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-start justify-between p-4 md:p-6 border-b border-gray-200">
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <div className="flex items-center gap-3 mb-2">
-              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+              <div className="w-12 h-12 shrink-0 bg-blue-100 rounded-lg flex items-center justify-center">
                 <Package className="w-6 h-6 text-blue-600" />
               </div>
-              <div>
-                <h2 className="text-xl font-bold text-gray-900">{product.name}</h2>
+              <div className="min-w-0">
+                <h2 className="text-xl font-bold text-gray-900 [overflow-wrap:anywhere]">{nombreCortable(product.name)}</h2>
                 {product.barcode && (
                   <p className="text-sm text-gray-500 font-mono mt-1">{product.barcode}</p>
                 )}

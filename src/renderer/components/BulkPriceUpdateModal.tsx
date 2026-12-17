@@ -5,6 +5,7 @@ import { useAuthStore } from '@/store/auth'
 import type { Product } from '@/store/products'
 import ManualPriceEditor from './ManualPriceEditor'
 import { useVerMas, BotonVerMas } from './VerMas'
+import { nombreCortable } from '@/lib/nombreCortable'
 
 interface Props {
   isOpen: boolean
@@ -426,8 +427,8 @@ export default function BulkPriceUpdateModal({ isOpen, onClose, products, catego
                       p.changes.map((c, ci) => (
                         <tr key={`${pi}-${ci}`} className="border-t border-gray-100">
                           {ci === 0 && (
-                            <td className="px-3 py-2 font-medium text-gray-900" rowSpan={p.changes.length}>
-                              {p.name}
+                            <td className="px-3 py-2 font-medium text-gray-900 [overflow-wrap:anywhere]" rowSpan={p.changes.length}>
+                              {nombreCortable(p.name)}
                             </td>
                           )}
                           <td className="px-3 py-2 text-gray-500">{c.field}</td>
