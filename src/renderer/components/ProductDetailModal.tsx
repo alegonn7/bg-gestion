@@ -2,6 +2,7 @@ import { X, Barcode, TrendingUp, DollarSign, Clock, Copy } from 'lucide-react'
 import type { Product } from '@/store/products'
 import { useDollarStore } from '@/store/dollar'
 import { gananciaSobreCosto } from '@/lib/ganancia'
+import { formatPesos } from '@/lib/money'
 import ProductPhotos from '@/components/ProductPhotos'
 
 interface ProductDetailModalProps {
@@ -171,8 +172,8 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
                   <DollarSign className="w-4 h-4" />
                   <span className="text-xs font-medium">Precio Costo</span>
                 </div>
-                <div className="text-2xl font-bold text-orange-900">
-                  ${product.price_cost.toFixed(2)}
+                <div className="text-2xl font-bold text-orange-900 tabular-nums [overflow-wrap:anywhere]">
+                  {formatPesos(product.price_cost)}
                 </div>
               </div>
 
@@ -182,8 +183,8 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
                   <DollarSign className="w-4 h-4" />
                   <span className="text-xs font-medium">Precio Venta</span>
                 </div>
-                <div className="text-2xl font-bold text-green-900">
-                  ${product.price_sale.toFixed(2)}
+                <div className="text-2xl font-bold text-green-900 tabular-nums [overflow-wrap:anywhere]">
+                  {formatPesos(product.price_sale)}
                 </div>
               </div>
 
@@ -205,7 +206,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
                 <div className={`text-xs ${
                   margin > 0 ? 'text-blue-700' : 'text-red-700'
                 }`}>
-                  ${marginAmount.toFixed(2)}
+                  {formatPesos(marginAmount)}
                 </div>
               </div>
             </div>
@@ -222,7 +223,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
                     <div>
                       <div className="text-xs text-purple-600 mb-1">Costo</div>
                       {effectiveBlueRate ? (
-                        <div className="text-xl font-bold text-purple-800">
+                        <div className="text-xl font-bold text-purple-800 tabular-nums [overflow-wrap:anywhere]">
                           ${convertUsdToArsEffective(product.price_cost_usd)?.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                         </div>
                       ) : (
@@ -237,7 +238,7 @@ export default function ProductDetailModal({ product, isOpen, onClose, onEdit, o
                     <div>
                       <div className="text-xs text-purple-600 mb-1">Venta</div>
                       {effectiveBlueRate ? (
-                        <div className="text-xl font-bold text-purple-800">
+                        <div className="text-xl font-bold text-purple-800 tabular-nums [overflow-wrap:anywhere]">
                           ${convertUsdToArsEffective(product.price_sale_usd)?.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                         </div>
                       ) : (

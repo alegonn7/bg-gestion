@@ -8,6 +8,7 @@ import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import MasterProductDetailModal from '../components/MasterProductDetailModal'
 import CategoryChips from '@/components/CategoryChips'
 import type { MasterProduct } from '@/store/master-catalog'
+import { formatPesos } from '@/lib/money'
 
 export default function MasterCatalog() {
   const { 
@@ -343,12 +344,12 @@ function ProductCard({ product, onClick }: ProductCardProps) {
         <div className="flex items-center justify-between text-sm">
           <span className="text-gray-600">Precio prom.</span>
           <span className="font-semibold text-gray-900">
-            ${product.avg_price_sale.toFixed(2)}
+            {formatPesos(product.avg_price_sale)}
           </span>
         </div>
         <div className="flex items-center justify-between text-xs text-gray-500 mt-1">
           <span>Costo prom.</span>
-          <span>${product.avg_price_cost.toFixed(2)}</span>
+          <span>{formatPesos(product.avg_price_cost)}</span>
         </div>
       </div>
     </div>
