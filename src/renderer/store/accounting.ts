@@ -279,7 +279,7 @@ export const useAccountingStore = create<AccountingState>((set, get) => ({
       // 'caja_fuerte' y 'ajuste_saldo' son movimientos internos de plata (mover efectivo a la caja
       // fuerte, ajustar un saldo), no ingresos ni gastos reales: no deben entrar al resultado. Sí
       // siguen en el flujo de caja y en los saldos de cuentas, que es donde corresponde.
-      const NO_RESULTADO = ['caja_fuerte', 'ajuste_saldo']
+      const NO_RESULTADO = ['caja_fuerte', 'ajuste_saldo', 'movimiento_interno']
       const otherIncomes = extraMovements.filter(m => m.type === 'ingreso' && !NO_RESULTADO.includes(m.category))
       const totalOtherIncome = otherIncomes.reduce((s, m) => s + (Number(m.amount) || 0), 0)
       const totalIncome = totalSalesRevenue + totalOtherIncome
@@ -334,6 +334,9 @@ export const useAccountingStore = create<AccountingState>((set, get) => ({
         d.net += Number(s.total) || 0
       })
       extraMovements.forEach(m => {
+        // Un movimiento interno (caja → caja fuerte, depósito...) no es plata que entra ni sale del
+        // negocio: sus dos patas se anulan, así que no se muestran en el flujo por día.
+        if (m.category === 'movimiento_interno') return
         const d = day(diaLocalDB(m.created_at))
         if (m.type === 'ingreso') { d.otherIncome += Number(m.amount) || 0; d.net += Number(m.amount) || 0 }
         else { d.expenses += Number(m.amount) || 0; d.net -= Number(m.amount) || 0 }
@@ -366,7 +369,7 @@ export const useAccountingStore = create<AccountingState>((set, get) => ({
       const personalIngresos = extraMovements.filter(m => m.source === 'personal' && m.type === 'ingreso').reduce((s, m) => s + (Number(m.amount) || 0), 0)
       const personalGastos = extraMovements.filter(m => m.source === 'personal' && m.type === 'gasto').reduce((s, m) => s + (Number(m.amount) || 0), 0)
       if (personalIngresos > 0 || personalGastos > 0) {
-        bankMap.set('__personal__', { account_id: '__personal__', account_name: 'Efectivo (fuera de caja)', salesIn: 0, incomesIn: personalIngresos, expensesOut: personalGastos, net: 0 })
+        bankMap.set('__personal__', { account_id: '__personal__', account_name: 'Caja fuerte', salesIn: 0, incomesIn: personalIngresos, expensesOut: personalGastos, net: 0 })
       }
 
       // Otro

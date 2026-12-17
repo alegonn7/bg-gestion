@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useVerMas, BotonVerMas } from '@/components/VerMas'
-import { Wallet, ArrowUpCircle, ArrowDownCircle, Clock, AlertTriangle, CheckCircle, XCircle, TrendingUp, CreditCard, Banknote, Download, ListPlus, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
+import { Wallet, ArrowUpCircle, ArrowDownCircle, Clock, AlertTriangle, CheckCircle, XCircle, TrendingUp, CreditCard, Banknote, Download, ListPlus, SlidersHorizontal, Star, Trash2, ArrowLeftRight } from 'lucide-react'
 import { useCashRegisterStore, type CashRegister } from '@/store/cash-register'
 import { useAuthStore } from '@/store/auth'
 import { useUsersStore } from '@/store/users'
@@ -10,6 +10,8 @@ import { supabase } from '@/lib/supabase'
 import { utcDB, inicioDelDia, finDelDia } from '@/lib/fechas'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/store/accounting'
 import { useTransferAccounts } from '@/store/transfer-accounts'
+import MoverDineroModal from '@/components/MoverDineroModal'
+import { esMovimientoInterno } from '@/lib/movimientosInternos'
 
 // ── Tipos de templates frecuentes ────────────────────────────────────────────
 interface MovementTemplate {
@@ -111,7 +113,7 @@ function ExtraMovementForm({ cashRegisterId, onClose }: { cashRegisterId: string
 
   const sourceOptions: { value: 'cash' | 'bank' | 'personal' | 'other'; label: string; sub: string; affectsCash: boolean }[] = [
     { value: 'cash',     label: '💵 Caja actual',        sub: 'Afecta el arqueo',        affectsCash: true },
-    { value: 'personal', label: '💵 Efectivo (fuera)',    sub: 'No afecta el arqueo',     affectsCash: false },
+    { value: 'personal', label: '💵 Caja fuerte / fuera',    sub: 'No afecta el arqueo',     affectsCash: false },
     { value: 'bank',     label: '🏦 Transferencia',       sub: 'Elegir cuenta',           affectsCash: false },
     { value: 'other',    label: '📌 Otro',                sub: 'No afecta el arqueo',     affectsCash: false },
   ]
@@ -298,11 +300,29 @@ function ExtraMovementForm({ cashRegisterId, onClose }: { cashRegisterId: string
               const sourceLabel = {
                 'cash':     '💵 Caja actual',
                 'bank':     '🏦 Transferencia',
-                'personal': '💵 Efectivo (fuera)',
+                'personal': '💵 Caja fuerte / fuera',
                 'other':    '📌 Otro'
               }[mov.source || 'cash']
 
               const affectsCash = !mov.source || mov.source === 'cash'
+              const interno = esMovimientoInterno(mov)
+
+              if (interno) return (
+                <li key={mov.id} className="py-2 flex flex-col gap-0.5 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-bold text-blue-700">
+                      {mov.type === 'gasto' ? '-' : '+'}{mov.amount.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
+                    </span>
+                    <span className="flex-1 min-w-[8rem] text-gray-700">{mov.description.replace(/^Movimiento interno: /, '')}</span>
+                    <span className="px-2 py-0.5 bg-blue-50 text-blue-600 rounded text-xs inline-flex items-center gap-1"><ArrowLeftRight className="w-3 h-3" /> Interno</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-gray-400 pl-1">
+                    <span>{new Date(mov.created_at).toLocaleString('es-AR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}</span>
+                    {mov.created_by_name && <span>• {mov.created_by_name}</span>}
+                    <span className="text-blue-400">• No es venta ni gasto</span>
+                  </div>
+                </li>
+              )
 
               return (
                 <li key={mov.id} className={`py-2 flex flex-col gap-0.5 text-sm ${!affectsCash ? 'bg-amber-50 px-1 rounded' : ''}`}>
@@ -375,6 +395,7 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
       id: `extra-${m.id}`,
       kind: 'extra',
       subtype: m.type,
+      interno: esMovimientoInterno(m),
       amount: m.amount,
       description: m.description,
       created_at: m.created_at,
@@ -387,7 +408,8 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
       description: `Venta (${s.payment_method})`,
       created_at: utcDB(s.created_at),
       user_name: (s.creator && s.creator.full_name) || '',
-      subtype: ''
+      subtype: '',
+      interno: false
     }))
   ].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
   // Un día con muchas ventas no arma una lista eterna: de a 20
@@ -412,7 +434,7 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
               {m.kind === 'sale' ? (
                 <span className="text-indigo-700 font-semibold">{m.amount.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}</span>
               ) : (
-                <span className={m.subtype === 'gasto' ? 'text-red-600 font-bold' : 'text-green-700 font-bold'}>
+                <span className={m.interno ? 'text-blue-700 font-bold' : m.subtype === 'gasto' ? 'text-red-600 font-bold' : 'text-green-700 font-bold'}>
                   {m.subtype === 'gasto' ? '-' : '+'}{m.amount.toLocaleString('es-AR', { style: 'currency', currency: 'ARS' })}
                 </span>
               )}
@@ -435,6 +457,7 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
 
 export default function CashRegisterPage() {
   const [showExtraModal, setShowExtraModal] = useState(false)
+  const [showMoverDinero, setShowMoverDinero] = useState(false)
   const [showFiltersModal, setShowFiltersModal] = useState(false)
   const [showMovementsModal, setShowMovementsModal] = useState(false)
 
@@ -654,11 +677,21 @@ export default function CashRegisterPage() {
                 </div>
               </div>
             </div>
-            <div className="flex gap-2 mb-2">
+            <div className="flex flex-wrap gap-2 mb-2">
               <button onClick={() => setShowExtraModal(true)} className="flex items-center gap-1 px-3 py-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 text-xs font-semibold">
                 <ListPlus className="w-4 h-4" /> Movimientos Extraordinarios
               </button>
+              <button onClick={() => setShowMoverDinero(true)} className="flex items-center gap-1 px-3 py-2 bg-blue-100 text-blue-700 rounded hover:bg-blue-200 text-xs font-semibold">
+                <ArrowLeftRight className="w-4 h-4" /> Mover dinero
+              </button>
             </div>
+            {showMoverDinero && (
+              <MoverDineroModal
+                cajaActualId={currentRegister.id}
+                onClose={() => setShowMoverDinero(false)}
+                onSaved={() => useExtraMovementsStore.getState().fetchByRegister(currentRegister.id)}
+              />
+            )}
             {showExtraModal && (
               <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 p-4">
                 <div className="bg-white rounded-lg shadow-lg p-4 md:p-6 w-full max-w-lg relative max-h-[90vh] overflow-y-auto">
