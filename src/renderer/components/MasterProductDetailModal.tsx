@@ -1,6 +1,7 @@
 import { X, Store, Package, DollarSign, TrendingUp, BarChart, Calendar } from 'lucide-react'
 import type { MasterProduct } from '@/store/master-catalog'
 import { gananciaSobreCosto } from '@/lib/ganancia'
+import { formatPesos } from '@/lib/money'
 
 interface MasterProductDetailModalProps {
   product: MasterProduct | null
@@ -62,39 +63,39 @@ export default function MasterProductDetailModal({ product, isOpen, onClose }: M
         {/* Stats Overview */}
         {/* En el celular van de a dos por fila (de a cuatro los montos se pisan) */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 md:p-6 bg-gray-50">
-          <div className="text-center">
+          <div className="text-center min-w-0">
             <div className="flex items-center justify-center gap-2 text-blue-600 mb-2">
               <Package className="w-5 h-5" />
               <span className="text-sm font-medium">Stock Total</span>
             </div>
-            <p className="text-xl md:text-3xl font-bold text-gray-900 break-words">{product.total_stock}</p>
+            <p className="text-xl md:text-2xl xl:text-3xl font-bold text-gray-900 tabular-nums [overflow-wrap:anywhere]">{product.total_stock}</p>
           </div>
 
-          <div className="text-center">
+          <div className="text-center min-w-0">
             <div className="flex items-center justify-center gap-2 text-green-600 mb-2">
               <Store className="w-5 h-5" />
               <span className="text-sm font-medium">Sucursales</span>
             </div>
-            <p className="text-xl md:text-3xl font-bold text-gray-900 break-words">{product.branches_count}</p>
+            <p className="text-xl md:text-2xl xl:text-3xl font-bold text-gray-900 tabular-nums [overflow-wrap:anywhere]">{product.branches_count}</p>
           </div>
 
-          <div className="text-center">
+          <div className="text-center min-w-0">
             <div className="flex items-center justify-center gap-2 text-purple-600 mb-2">
               <DollarSign className="w-5 h-5" />
               <span className="text-sm font-medium">Precio Prom.</span>
             </div>
-            <p className="text-xl md:text-3xl font-bold text-gray-900 break-words">
-              ${product.avg_price_sale.toFixed(2)}
+            <p className="text-xl md:text-2xl xl:text-3xl font-bold text-gray-900 tabular-nums [overflow-wrap:anywhere]">
+              {formatPesos(product.avg_price_sale)}
             </p>
           </div>
 
-          <div className="text-center">
+          <div className="text-center min-w-0">
             <div className="flex items-center justify-center gap-2 text-orange-600 mb-2">
               <TrendingUp className="w-5 h-5" />
               <span className="text-sm font-medium">Ganancia Pot.</span>
             </div>
-            <p className="text-xl md:text-3xl font-bold text-gray-900 break-words">
-              ${potentialProfit.toFixed(2)}
+            <p className="text-xl md:text-2xl xl:text-3xl font-bold text-gray-900 tabular-nums [overflow-wrap:anywhere]">
+              {formatPesos(potentialProfit)}
             </p>
           </div>
         </div>
@@ -149,29 +150,29 @@ export default function MasterProductDetailModal({ product, isOpen, onClose }: M
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div>
                       <p className="text-xs text-gray-500 mb-1">Precio Costo</p>
-                      <p className="text-sm font-semibold text-gray-900">
-                        ${branch.price_cost.toFixed(2)}
+                      <p className="text-sm font-semibold text-gray-900 tabular-nums [overflow-wrap:anywhere]">
+                        {formatPesos(branch.price_cost)}
                       </p>
                     </div>
 
                     <div>
                       <p className="text-xs text-gray-500 mb-1">Precio Venta</p>
-                      <p className="text-sm font-semibold text-gray-900">
-                        ${branch.price_sale.toFixed(2)}
+                      <p className="text-sm font-semibold text-gray-900 tabular-nums [overflow-wrap:anywhere]">
+                        {formatPesos(branch.price_sale)}
                       </p>
                     </div>
 
                     <div>
                       <p className="text-xs text-gray-500 mb-1">Valor Stock</p>
-                      <p className="text-sm font-semibold text-blue-600">
-                        ${revenue.toFixed(2)}
+                      <p className="text-sm font-semibold text-blue-600 tabular-nums [overflow-wrap:anywhere]">
+                        {formatPesos(revenue)}
                       </p>
                     </div>
 
                     <div>
                       <p className="text-xs text-gray-500 mb-1">Ganancia Pot.</p>
-                      <p className="text-sm font-semibold text-green-600">
-                        ${profit.toFixed(2)}
+                      <p className="text-sm font-semibold text-green-600 tabular-nums [overflow-wrap:anywhere]">
+                        {formatPesos(profit)}
                       </p>
                     </div>
                   </div>

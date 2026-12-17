@@ -17,6 +17,12 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
+    id: '2026-12-17-precios-productos',
+    items: [
+      'Productos: los precios de cada tarjeta ya no se pisan entre sí en pantallas chicas y se muestran con separador de miles ($248.000).',
+    ],
+  },
+  {
     id: '2026-12-17-mover-dinero',
     items: [
       'Nuevo: Mover dinero. En Arqueo de Caja (y en Contabilidad → Cuentas) registrá cuando pasás efectivo a la caja fuerte, depositás en el banco o llevás plata a otra caja. No cuenta como venta ni gasto, pero el arqueo lo descuenta.',

@@ -178,14 +178,14 @@ export default function ScannerPage() {
                     <DollarSign className="h-4 w-4" />
                     Costo (ARS)
                   </div>
-                  <p className="text-xl font-bold text-gray-900">{formatCurrency(scannedProduct.price_cost)}</p>
+                  <p className="text-lg md:text-xl font-bold text-gray-900 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(scannedProduct.price_cost)}</p>
                 </div>
                 <div className="bg-white rounded-xl shadow-sm border p-4">
                   <div className="flex items-center gap-2 text-gray-500 text-sm mb-1">
                     <DollarSign className="h-4 w-4" />
                     Venta (ARS)
                   </div>
-                  <p className="text-xl font-bold text-green-600">{formatCurrency(scannedProduct.price_sale)}</p>
+                  <p className="text-lg md:text-xl font-bold text-green-600 tabular-nums [overflow-wrap:anywhere]">{formatCurrency(scannedProduct.price_sale)}</p>
                 </div>
                 {scannedProduct.price_cost_usd != null && (
                   <div className="bg-white rounded-xl shadow-sm border p-4">
@@ -193,7 +193,7 @@ export default function ScannerPage() {
                       <DollarSign className="h-4 w-4" />
                       Costo (USD)
                     </div>
-                    <p className="text-xl font-bold text-gray-900">{formatUSD(scannedProduct.price_cost_usd)}</p>
+                    <p className="text-lg md:text-xl font-bold text-gray-900 tabular-nums [overflow-wrap:anywhere]">{formatUSD(scannedProduct.price_cost_usd)}</p>
                   </div>
                 )}
                 {scannedProduct.price_sale_usd != null && (
@@ -202,7 +202,7 @@ export default function ScannerPage() {
                       <DollarSign className="h-4 w-4" />
                       Venta (USD)
                     </div>
-                    <p className="text-xl font-bold text-green-600">{formatUSD(scannedProduct.price_sale_usd)}</p>
+                    <p className="text-lg md:text-xl font-bold text-green-600 tabular-nums [overflow-wrap:anywhere]">{formatUSD(scannedProduct.price_sale_usd)}</p>
                   </div>
                 )}
               </div>
@@ -237,7 +237,7 @@ export default function ScannerPage() {
                       <DollarSign className="h-4 w-4" />
                       Precio en USD (blue)
                     </div>
-                    <p className="text-3xl font-bold text-blue-600">
+                    <p className="text-3xl font-bold text-blue-600 tabular-nums [overflow-wrap:anywhere]">
                       {formatUSD(scannedProduct.price_sale / blueRate)}
                     </p>
                     <p className="text-xs text-gray-400 mt-1">

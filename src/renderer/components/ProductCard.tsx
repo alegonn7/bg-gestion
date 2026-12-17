@@ -2,6 +2,7 @@ import { Barcode, TrendingUp, TrendingDown, DollarSign, Calendar } from 'lucide-
 import type { Product } from '@/store/products'
 import { useDollarStore } from '@/store/dollar'
 import { gananciaSobreCosto } from '@/lib/ganancia'
+import { formatPesos } from '@/lib/money'
 
 interface ProductCardProps {
   product: Product
@@ -32,16 +33,16 @@ export default function ProductCard({ product, onClick }: ProductCardProps) {
       className="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow cursor-pointer"
     >
       {/* Header */}
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex-1">
-          <h3 className="font-semibold text-gray-900 text-lg mb-1">
+      <div className="flex flex-wrap-reverse items-end justify-between gap-2 mb-3">
+        <div className="grow basis-36 min-w-0">
+          <h3 className="font-semibold text-gray-900 text-lg mb-1 break-words">
             {displayName || 'Sin nombre'}
           </h3>
-          
+
           {displayBarcode && (
-            <div className="flex items-center gap-2 text-sm text-gray-600">
-              <Barcode className="w-4 h-4" />
-              <span className="font-mono">{displayBarcode}</span>
+            <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
+              <Barcode className="w-4 h-4 shrink-0" />
+              <span className="font-mono truncate">{displayBarcode}</span>
             </div>
           )}
 
@@ -49,7 +50,8 @@ export default function ProductCard({ product, onClick }: ProductCardProps) {
 
         {product.category && (
           <div 
-            className="px-3 py-1 rounded-full text-xs font-medium"
+            className="max-w-full truncate px-3 py-1 rounded-full text-xs font-medium"
+            title={product.category.name}
             style={{ 
               backgroundColor: `${product.category.color}20`,
               color: product.category.color 
@@ -84,31 +86,25 @@ export default function ProductCard({ product, onClick }: ProductCardProps) {
         )}
       </div>
 
-      {/* Precios y Margen */}
-      <div className="grid grid-cols-3 gap-2 pt-3 border-t border-gray-100">
-        <div>
-          <div className="text-xs text-gray-500 mb-1">Costo</div>
-          <div className="font-semibold text-gray-900">
-            ${product.price_cost.toFixed(2)}
-          </div>
+      {/* Precios y Margen: una fila por dato (como Stock) para que los montos grandes nunca se pisen */}
+      <div className="pt-3 border-t border-gray-100 space-y-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm text-gray-600">Costo</span>
+          <span className="font-semibold text-gray-900 tabular-nums">{formatPesos(product.price_cost)}</span>
         </div>
-        
-        <div>
-          <div className="text-xs text-gray-500 mb-1">Venta ARS</div>
-          <div className="font-semibold text-green-600">
-            ${product.price_sale.toFixed(2)}
-          </div>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm text-gray-600">Venta ARS</span>
+          <span className="font-semibold text-green-600 tabular-nums">{formatPesos(product.price_sale)}</span>
         </div>
-        
-        <div>
-          <div className="text-xs text-gray-500 mb-1">Ganancia</div>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-sm text-gray-600">Ganancia</span>
           {ganancia === null ? (
-            <div className="font-semibold text-gray-400">—</div>
+            <span className="font-semibold text-gray-400">—</span>
           ) : (
-            <div className={`font-semibold flex items-center gap-1 ${ganancia > 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <span className={`font-semibold flex items-center gap-1 tabular-nums ${ganancia > 0 ? 'text-green-600' : 'text-red-600'}`}>
               {ganancia > 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
               {ganancia.toFixed(1)}%
-            </div>
+            </span>
           )}
         </div>
       </div>
@@ -120,12 +116,12 @@ export default function ProductCard({ product, onClick }: ProductCardProps) {
             <DollarSign className="w-3.5 h-3.5 text-purple-500" />
             <span className="text-xs font-medium text-purple-500">Conversión Blue</span>
           </div>
-          <div className="flex items-center justify-center gap-6">
+          <div className={`grid ${(product.price_cost_usd ?? 0) > 0 && (product.price_sale_usd ?? 0) > 0 ? 'grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2' : 'grid-cols-1'}`}>
             {product.price_cost_usd && product.price_cost_usd > 0 && (
-              <div className="text-center">
+              <div className="text-center min-w-0">
                 <div className="text-[11px] text-purple-400 uppercase tracking-wide">Costo</div>
                 {costUsdToArs ? (
-                  <div className="font-bold text-purple-700 text-lg leading-tight">
+                  <div className="font-bold text-purple-700 text-base leading-tight tabular-nums [overflow-wrap:anywhere]">
                     ${costUsdToArs.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                   </div>
                 ) : (
@@ -134,14 +130,11 @@ export default function ProductCard({ product, onClick }: ProductCardProps) {
                 <div className="text-[10px] text-gray-400 mt-0.5">US$ {product.price_cost_usd.toFixed(2)}</div>
               </div>
             )}
-            {product.price_cost_usd && product.price_cost_usd > 0 && product.price_sale_usd && product.price_sale_usd > 0 && (
-              <div className="w-px h-8 bg-purple-200" />
-            )}
             {product.price_sale_usd && product.price_sale_usd > 0 && (
-              <div className="text-center">
+              <div className="text-center min-w-0">
                 <div className="text-[11px] text-purple-400 uppercase tracking-wide">Venta</div>
                 {saleUsdToArs ? (
-                  <div className="font-bold text-purple-700 text-lg leading-tight">
+                  <div className="font-bold text-purple-700 text-base leading-tight tabular-nums [overflow-wrap:anywhere]">
                     ${saleUsdToArs.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                   </div>
                 ) : (
