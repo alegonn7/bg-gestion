@@ -1,4 +1,10 @@
 import { useState } from 'react'
+import { parseMonto, montoOCero, montoParaCampo, limpiarMonto, MENSAJE_MONTO_INVALIDO } from '@/lib/montos'
+
+function AvisoMonto({ valor }: { valor: string }) {
+    if (!valor.trim() || parseMonto(valor) !== null) return null
+    return <p className="text-xs text-red-600 mt-1">{MENSAJE_MONTO_INVALIDO}</p>
+}
 import { useTransferAccounts } from '@/store/transfer-accounts'
 import type { TransferAccount } from '@/types/transfer-account'
 import { X, CreditCard, Banknote, DollarSign } from 'lucide-react'
@@ -81,7 +87,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
     const baseTotal = total
     let creditSurchargeAmount = 0
     if (usesCredit && creditOption.interes > 0) {
-        const base = paymentMethod === 'mixed' ? (parseFloat(cardAmount) || 0) : baseTotal
+        const base = paymentMethod === 'mixed' ? (montoOCero(cardAmount)) : baseTotal
         creditSurchargeAmount = recargoDe(base, creditOption.interes)
         total += creditSurchargeAmount
     }
@@ -99,28 +105,28 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
 
     const calculateChange = () => {
         if (paymentMethod === 'cash') {
-            const cash = parseFloat(cashAmount) || 0
+            const cash = montoOCero(cashAmount)
             return Math.max(0, cash - total)
         }
         return 0
     }
 
     const handleExactAmount = () => {
-        setCashAmount(total.toString())
+        setCashAmount(montoParaCampo(total))
     }
 
     const isValidPayment = () => {
         if (paymentMethod === 'cash') {
-            const cash = parseFloat(cashAmount) || 0
+            const cash = montoOCero(cashAmount)
             return cash >= total
         } else if (paymentMethod === 'debit' || paymentMethod === 'credit') {
             return true
         } else if (paymentMethod === 'transfer') {
             return true
         } else if (paymentMethod === 'mixed') {
-            const cash = parseFloat(cashAmount) || 0
-            const card = parseFloat(cardAmount) || 0
-            const transfer = parseFloat(transferAmount) || 0
+            const cash = montoOCero(cashAmount)
+            const card = montoOCero(cardAmount)
+            const transfer = montoOCero(transferAmount)
             return (cash + card + transfer) >= baseTotal
         }
         return false
@@ -311,15 +317,15 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
         // Calcular montos según método
         let cash = 0, card = 0, transfer = 0
         if (paymentMethod === 'cash') {
-            cash = parseFloat(cashAmount) || saleTotal
+            cash = parseMonto(cashAmount) ?? saleTotal
         } else if (paymentMethod === 'debit' || paymentMethod === 'credit') {
             card = saleTotal
         } else if (paymentMethod === 'transfer') {
             transfer = saleTotal
         } else if (paymentMethod === 'mixed') {
-            cash = parseFloat(cashAmount) || 0
-            card = parseFloat(cardAmount) || 0
-            transfer = parseFloat(transferAmount) || 0
+            cash = montoOCero(cashAmount)
+            card = montoOCero(cardAmount)
+            transfer = montoOCero(transferAmount)
         }
         const credito = usesCredit ? { cuotas: creditOption.cuotas, interes: creditOption.interes } : null
         const saleSurcharge = creditSurchargeAmount
@@ -557,21 +563,22 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                             </label>
                             <div className="space-y-3">
                                 <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={cashAmount}
-                                    onChange={(e) => setCashAmount(e.target.value)}
+                                    onChange={(e) => setCashAmount(limpiarMonto(e.target.value))}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-lg"
                                     placeholder="0"
-                                    step="1"
                                     autoFocus
                                 />
+                                <AvisoMonto valor={cashAmount} />
                                 <button
                                     onClick={handleExactAmount}
                                     className="w-full px-4 py-2 bg-gray-100 border border-gray-300 rounded-lg hover:bg-gray-200 transition-colors text-sm font-medium"
                                 >
                                     💵 Monto Justo ({formatCurrency(total)})
                                 </button>
-                                {parseFloat(cashAmount) >= total && (
+                                {montoOCero(cashAmount) >= total && (
                                     <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                                         <div className="text-sm text-green-700">
                                             Vuelto: <span className="font-bold text-lg">{formatCurrency(calculateChange())}</span>
@@ -687,26 +694,28 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                     Efectivo
                                 </label>
                                 <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={cashAmount}
-                                    onChange={(e) => setCashAmount(e.target.value)}
+                                    onChange={(e) => setCashAmount(limpiarMonto(e.target.value))}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="0.00"
-                                    step="0.01"
+                                    placeholder="0"
                                 />
+                                <AvisoMonto valor={cashAmount} />
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
                                     Tarjeta
                                 </label>
                                 <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={cardAmount}
-                                    onChange={(e) => setCardAmount(e.target.value)}
+                                    onChange={(e) => setCardAmount(limpiarMonto(e.target.value))}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="0.00"
-                                    step="0.01"
+                                    placeholder="0"
                                 />
+                                <AvisoMonto valor={cardAmount} />
                                 <div className="mt-2 inline-flex rounded-lg border border-gray-200 p-0.5 text-xs">
                                     {(['debit', 'credit'] as const).map(t => (
                                         <button
@@ -723,7 +732,7 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                     <CuotasPicker
                                         plan={creditPlan}
                                         configured={hasCreditPlan}
-                                        base={parseFloat(cardAmount) || 0}
+                                        base={montoOCero(cardAmount)}
                                         selected={creditOption.cuotas}
                                         onSelect={setCreditInstallments}
                                         formatCurrency={formatCurrency}
@@ -736,13 +745,14 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                     Transferencia
                                 </label>
                                 <input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     value={transferAmount || ''}
-                                    onChange={(e) => setTransferAmount(e.target.value)}
+                                    onChange={(e) => setTransferAmount(limpiarMonto(e.target.value))}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="0.00"
-                                    step="0.01"
+                                    placeholder="0"
                                 />
+                                <AvisoMonto valor={transferAmount || ''} />
                                 <div className="mt-2">
                                     <label className="block text-xs text-gray-600 mb-1">Cuenta destino</label>
                                     <select
@@ -813,10 +823,10 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                 )}
                             </div>
                             <div className="text-sm">
-                                Total ingresado: {formatCurrency((parseFloat(cashAmount) || 0) + (parseFloat(cardAmount) || 0) + (parseFloat(transferAmount) || 0))}
+                                Total ingresado: {formatCurrency((montoOCero(cashAmount)) + (montoOCero(cardAmount)) + (montoOCero(transferAmount)))}
                                 {creditSurchargeAmount > 0 && (
                                     <span className="block text-xs text-indigo-700 mt-1">
-                                        Con tarjeta se cobran {formatCurrency((parseFloat(cardAmount) || 0) + creditSurchargeAmount)} (incluye {formatCurrency(creditSurchargeAmount)} de recargo)
+                                        Con tarjeta se cobran {formatCurrency((montoOCero(cardAmount)) + creditSurchargeAmount)} (incluye {formatCurrency(creditSurchargeAmount)} de recargo)
                                     </span>
                                 )}
                             </div>

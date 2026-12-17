@@ -12,6 +12,7 @@ import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import CheckoutModal from '@/components/CheckoutModal'
 import GuardarPresupuestoModal from '@/components/GuardarPresupuestoModal'
 import { numeroPresupuesto } from '@/lib/presupuestos'
+import { parseMonto, limpiarMonto, MENSAJE_MONTO_INVALIDO } from '@/lib/montos'
 
 export default function POS() {
   const {
@@ -125,10 +126,21 @@ export default function POS() {
     }
   }
 
+  // Descuento que se aplicaría con lo escrito (null = no se entiende lo escrito)
+  const descuentoEscrito = (): number | null => {
+    if (!discountInput.trim()) return 0
+    const value = parseMonto(discountInput)
+    if (value === null) return null
+    const monto = discountTypeInput === 'percentage' ? (getSubtotal() * value) / 100 : value
+    return Math.round(monto * 100) / 100
+  }
+
   const handleDiscountApply = () => {
-    const value = parseFloat(discountInput) || 0
+    const value = discountInput.trim() ? parseMonto(discountInput) : 0
+    if (value === null) return setDiscountError(MENSAJE_MONTO_INVALIDO)
     const monto = discountTypeInput === 'percentage' ? (getSubtotal() * value) / 100 : value
     if (value < 0) return setDiscountError('El descuento no puede ser negativo')
+    if (discountTypeInput === 'percentage' && value > 100) return setDiscountError('El porcentaje no puede ser mayor a 100')
     if (monto > getSubtotal()) return setDiscountError('El descuento no puede ser mayor que el total')
     setDiscountError('')
     setDiscount(value, discountTypeInput)
@@ -508,10 +520,12 @@ export default function POS() {
                 <div className="flex gap-2">
                   <div className="flex-1 min-w-0 flex gap-2">
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
                       value={discountInput}
-                      onChange={(e) => setDiscountInput(e.target.value)}
-                      placeholder="0"
+                      onChange={(e) => { setDiscountInput(limpiarMonto(e.target.value)); setDiscountError('') }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleDiscountApply() }}
+                      placeholder={discountTypeInput === 'percentage' ? '10' : '24.041'}
                       className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg text-sm"
                     />
                     <select
@@ -530,7 +544,20 @@ export default function POS() {
                     Aplicar
                   </button>
                 </div>
-                {discountError && <p className="text-xs text-red-600 mt-1">{discountError}</p>}
+                {discountError ? (
+                  <p className="text-xs text-red-600 mt-1">{discountError}</p>
+                ) : (() => {
+                  // Antes de aplicar, mostrar cuánto descuenta y cómo queda el total
+                  const previo = descuentoEscrito()
+                  if (!discountInput.trim() || previo === null || previo <= 0 || previo > subtotal) return null
+                  if (previo === Math.round(discountAmount * 100) / 100) return null
+                  const fmt = (v: number) => priceMode === 'usd' ? `US$ ${v.toFixed(2)}` : formatCurrency(v)
+                  return (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Descuenta {fmt(previo)} → total {fmt(Math.max(0, subtotal - previo))}. Tocá Aplicar.
+                    </p>
+                  )
+                })()}
               </div>
 
               <div className="space-y-2">
