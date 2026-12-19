@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/auth'
 import { useDollarStore } from '@/store/dollar'
 import { gananciaSobreCosto } from '@/lib/ganancia'
 import ProductImagesField from './ProductImagesField'
+import MoneyInput from './MoneyInput'
 
 interface EditProductModalProps {
   product: Product | null
@@ -159,6 +160,9 @@ export default function EditProductModal({ product, isOpen, onClose }: EditProdu
       setLoading(false)
     }
   }
+
+  const cambiarPrecio = (name: string) => (value: string) =>
+    handleChange({ target: { name, value } } as React.ChangeEvent<HTMLInputElement>)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target
@@ -388,10 +392,9 @@ export default function EditProductModal({ product, isOpen, onClose }: EditProdu
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
-                  <input
-                    type="number" id="price_cost" name="price_cost"
-                    value={formData.price_cost} onChange={handleChange}
-                    step="0.01" min="0"
+                  <MoneyInput id="price_cost" name="price_cost"
+                    value={formData.price_cost} onValueChange={cambiarPrecio('price_cost')}
+                    placeholder="0"
                     className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                   />
                 </div>
@@ -422,10 +425,9 @@ export default function EditProductModal({ product, isOpen, onClose }: EditProdu
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
-                  <input
-                    type="number" id="price_sale" name="price_sale"
-                    value={formData.price_sale} onChange={handleChange}
-                    step="0.01" min="0"
+                  <MoneyInput id="price_sale" name="price_sale"
+                    value={formData.price_sale} onValueChange={cambiarPrecio('price_sale')}
+                    placeholder="0"
                     className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                   />
                 </div>
@@ -444,8 +446,9 @@ export default function EditProductModal({ product, isOpen, onClose }: EditProdu
                 <label htmlFor="price_cost_usd" className="block text-sm font-medium text-gray-700 mb-2">Costo (USD)</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-green-600 font-medium">US$</span>
-                  <input type="number" id="price_cost_usd" name="price_cost_usd" value={formData.price_cost_usd} onChange={handleChange}
-                    placeholder="0.00" step="0.01" min="0"
+                  <MoneyInput id="price_cost_usd" name="price_cost_usd"
+                    value={formData.price_cost_usd} onValueChange={cambiarPrecio('price_cost_usd')}
+                    placeholder="0"
                     className="w-full pl-14 pr-4 py-2 border border-green-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none bg-green-50" />
                 </div>
                 {formData.price_cost_usd && blueRate && (
@@ -478,8 +481,9 @@ export default function EditProductModal({ product, isOpen, onClose }: EditProdu
                 <label htmlFor="price_sale_usd" className="block text-sm font-medium text-gray-700 mb-2">Venta (USD)</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-green-600 font-medium">US$</span>
-                  <input type="number" id="price_sale_usd" name="price_sale_usd" value={formData.price_sale_usd} onChange={handleChange}
-                    placeholder="0.00" step="0.01" min="0"
+                  <MoneyInput id="price_sale_usd" name="price_sale_usd"
+                    value={formData.price_sale_usd} onValueChange={cambiarPrecio('price_sale_usd')}
+                    placeholder="0"
                     className="w-full pl-14 pr-4 py-2 border border-green-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none bg-green-50" />
                 </div>
                 {formData.price_sale_usd && blueRate && (

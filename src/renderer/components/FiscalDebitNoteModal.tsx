@@ -3,6 +3,7 @@ import { TrendingUp, Loader2, CheckCircle, AlertTriangle, X, Download } from 'lu
 import { useFiscalStore, TIPO_COMPROBANTE_LABELS, type FiscalComprobante } from '@/store/fiscal'
 import { useAuthStore } from '@/store/auth'
 import { descargarComprobante } from '@/lib/facturaPdf'
+import MoneyInput from './MoneyInput'
 
 const ND_TIPO: Record<number, number> = { 1: 2, 6: 7, 11: 12 }
 
@@ -157,13 +158,10 @@ export default function FiscalDebitNoteModal({ comprobante, saleId, onClose }: P
                   <div className={discriminaIva ? 'grid grid-cols-2 gap-3' : ''}>
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Importe adicional *</label>
-                      <input
-                        type="number"
-                        min="0.01"
-                        step="0.01"
+                      <MoneyInput
                         value={importe}
-                        onChange={e => setImporte(e.target.value)}
-                        placeholder="0.00"
+                        onValueChange={setImporte}
+                        placeholder="0"
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-400"
                       />
                     </div>

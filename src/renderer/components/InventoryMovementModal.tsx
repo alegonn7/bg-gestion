@@ -8,6 +8,7 @@ import { useTransferAccounts } from '@/store/transfer-accounts'
 import type { NuevoRemito } from '@/store/remitos'
 import type { MotivoRemito } from '@/lib/remitos'
 import RemitoModal from './RemitoModal'
+import MoneyInput from './MoneyInput'
 
 interface InventoryMovementModalProps {
   product: Product | null
@@ -353,13 +354,10 @@ export default function InventoryMovementModal({ product, isOpen, onClose }: Inv
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">$</span>
-                    <input
-                      type="number"
+                    <MoneyInput
                       value={purchaseCost}
-                      onChange={e => setPurchaseCost(e.target.value)}
-                      placeholder="0.00"
-                      min="0"
-                      step="0.01"
+                      onValueChange={setPurchaseCost}
+                      placeholder="0"
                       className="w-full pl-7 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none"
                     />
                   </div>

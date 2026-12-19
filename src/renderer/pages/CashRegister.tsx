@@ -12,6 +12,7 @@ import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '@/store/accounting'
 import { useTransferAccounts } from '@/store/transfer-accounts'
 import MoverDineroModal from '@/components/MoverDineroModal'
 import { esMovimientoInterno } from '@/lib/movimientosInternos'
+import MoneyInput from '../components/MoneyInput'
 
 // ── Tipos de templates frecuentes ────────────────────────────────────────────
 interface MovementTemplate {
@@ -177,9 +178,9 @@ function ExtraMovementForm({ cashRegisterId, onClose }: { cashRegisterId: string
           </div>
           <div className="flex flex-col">
             <label className="block text-xs font-medium text-gray-700 mb-1">Monto *</label>
-            <input
-              type="number" step="0.01" min="0" value={amount}
-              onChange={e => setAmount(e.target.value)}
+            <MoneyInput
+              value={amount}
+              onValueChange={setAmount}
               className="px-2 py-1.5 border border-gray-200 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="0.00"
             />
@@ -479,14 +480,6 @@ export default function CashRegisterPage() {
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
-
-  const handleAmountInput = (setter: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    let value = e.target.value.replace(',', '.')
-    value = value.replace(/[^0-9.]/g, '')
-    const parts = value.split('.')
-    if (parts.length > 2) value = parts[0] + '.' + parts.slice(1).join('')
-    setter(value)
-  }
 
   useEffect(() => {
     fetchCurrentRegister()
@@ -874,7 +867,7 @@ export default function CashRegisterPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Monto de Apertura *</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                  <input type="number" step="0.01" min="0" value={openingAmount} onChange={handleAmountInput(setOpeningAmount)} className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:ring-2 focus:ring-green-500 focus:border-transparent" placeholder="0.00" autoFocus />
+                  <MoneyInput value={openingAmount} onValueChange={setOpeningAmount} className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:ring-2 focus:ring-green-500 focus:border-transparent" placeholder="0.00" autoFocus />
                 </div>
               </div>
               <div>
@@ -926,7 +919,7 @@ export default function CashRegisterPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Monto Contado en Caja *</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                  <input type="number" step="0.01" min="0" value={closingAmount} onChange={handleAmountInput(setClosingAmount)} className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:ring-2 focus:ring-red-500 focus:border-transparent" placeholder="0.00" autoFocus />
+                  <MoneyInput value={closingAmount} onValueChange={setClosingAmount} className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:ring-2 focus:ring-red-500 focus:border-transparent" placeholder="0.00" autoFocus />
                 </div>
               </div>
               {/* Retiro a caja fuerte */}
@@ -934,7 +927,7 @@ export default function CashRegisterPage() {
                 <label className="block text-sm font-medium text-gray-700">Retiro a caja fuerte (opcional)</label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-                  <input type="number" step="0.01" min="0" value={retiroFuerte} onChange={handleAmountInput(setRetiroFuerte)}
+                  <MoneyInput value={retiroFuerte} onValueChange={setRetiroFuerte}
                     className="w-full pl-8 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-400 focus:border-transparent"
                     placeholder="0.00" />
                 </div>

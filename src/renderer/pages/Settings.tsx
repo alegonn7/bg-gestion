@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase'
 import FiscalSetupSection from '@/components/FiscalSetupSection'
 import MiCuentaSection from '@/components/MiCuentaSection'
 import CuotasTarjetaSection from '@/components/CuotasTarjetaSection'
+import MoneyInput from '../components/MoneyInput'
 
 export default function SettingsPage() {
   const { user, organization } = useAuthStore()
@@ -356,12 +357,10 @@ export default function SettingsPage() {
           <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-center">
             <div className="text-sm text-green-600 mb-1">Venta</div>
             {manualMode ? (
-              <input
-                type="number"
+              <MoneyInput
                 className="text-2xl font-bold text-green-800 bg-transparent border-b border-green-400 focus:outline-none w-full text-center"
                 value={manualBlueRate ?? ''}
-                min={0}
-                onChange={e => setManualRates(Number(e.target.value), manualBlueBuyRate ?? 0)}
+                onValueChange={v => setManualRates(Number(v), manualBlueBuyRate ?? 0)}
               />
             ) : (
               <div className="text-2xl font-bold text-green-800">
@@ -372,12 +371,10 @@ export default function SettingsPage() {
           <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-center">
             <div className="text-sm text-blue-600 mb-1">Compra</div>
             {manualMode ? (
-              <input
-                type="number"
+              <MoneyInput
                 className="text-2xl font-bold text-blue-800 bg-transparent border-b border-blue-400 focus:outline-none w-full text-center"
                 value={manualBlueBuyRate ?? ''}
-                min={0}
-                onChange={e => setManualRates(manualBlueRate ?? 0, Number(e.target.value))}
+                onValueChange={v => setManualRates(manualBlueRate ?? 0, Number(v))}
               />
             ) : (
               <div className="text-2xl font-bold text-blue-800">

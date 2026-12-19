@@ -9,6 +9,7 @@ import { useAuthStore } from '@/store/auth'
 import jsPDF from 'jspdf'
 import { normalizarPlan, calcularCuota, recargoDe, planConfigurado } from '@/lib/cuotas'
 import React from 'react'
+import MoneyInput from './MoneyInput'
 
 interface CheckoutModalProps {
     isOpen: boolean
@@ -556,13 +557,11 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                 Efectivo Recibido
                             </label>
                             <div className="space-y-3">
-                                <input
-                                    type="number"
+                                <MoneyInput
                                     value={cashAmount}
-                                    onChange={(e) => setCashAmount(e.target.value)}
+                                    onValueChange={setCashAmount}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-lg"
                                     placeholder="0"
-                                    step="1"
                                     autoFocus
                                 />
                                 <button
@@ -686,26 +685,22 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
                                     Efectivo
                                 </label>
-                                <input
-                                    type="number"
+                                <MoneyInput
                                     value={cashAmount}
-                                    onChange={(e) => setCashAmount(e.target.value)}
+                                    onValueChange={setCashAmount}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="0.00"
-                                    step="0.01"
+                                    placeholder="0"
                                 />
                             </div>
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
                                     Tarjeta
                                 </label>
-                                <input
-                                    type="number"
+                                <MoneyInput
                                     value={cardAmount}
-                                    onChange={(e) => setCardAmount(e.target.value)}
+                                    onValueChange={setCardAmount}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="0.00"
-                                    step="0.01"
+                                    placeholder="0"
                                 />
                                 <div className="mt-2 inline-flex rounded-lg border border-gray-200 p-0.5 text-xs">
                                     {(['debit', 'credit'] as const).map(t => (
@@ -735,13 +730,11 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
                                 <label className="block text-sm font-medium text-gray-700 mb-2">
                                     Transferencia
                                 </label>
-                                <input
-                                    type="number"
+                                <MoneyInput
                                     value={transferAmount || ''}
-                                    onChange={(e) => setTransferAmount(e.target.value)}
+                                    onValueChange={setTransferAmount}
                                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                    placeholder="0.00"
-                                    step="0.01"
+                                    placeholder="0"
                                 />
                                 <div className="mt-2">
                                     <label className="block text-xs text-gray-600 mb-1">Cuenta destino</label>
