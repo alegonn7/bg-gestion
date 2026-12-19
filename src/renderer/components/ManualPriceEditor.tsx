@@ -12,6 +12,8 @@ import {
   type PriceUpdateItem,
   type ApplyResult,
 } from '@/lib/excelPriceImport'
+import MoneyInput from './MoneyInput'
+import { mostrarMonto } from '../lib/montoEscrito'
 
 // ============================================================
 // EDITAR PRECIOS UNO POR UNO
@@ -336,14 +338,12 @@ export default function ManualPriceEditor({ products, categories, onClose, onCom
                 </span>
                 <div className="w-36 flex flex-col items-end gap-1">
                 <div className="relative w-full">
-                  <input
+                  <MoneyInput
                     ref={el => { if (el) inputsRef.current.set(p.id, el); else inputsRef.current.delete(p.id) }}
-                    type="text"
-                    inputMode="decimal"
                     enterKeyHint="next"
-                    placeholder={current != null ? String(current) : 'Nuevo'}
+                    placeholder={current != null ? mostrarMonto(String(current)) : 'Nuevo'}
                     value={raw}
-                    onChange={e => setEdit(p.id, e.target.value)}
+                    onValueChange={v => setEdit(p.id, v)}
                     onKeyDown={e => handleKeyDown(e, index)}
                     onFocus={e => e.target.select()}
                     className={`w-full pl-3 pr-8 py-1.5 border rounded-lg text-sm text-right focus:outline-none focus:ring-2 ${

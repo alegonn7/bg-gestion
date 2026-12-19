@@ -17,6 +17,12 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
+    id: '2026-12-19-miles-al-escribir',
+    items: [
+      'Al escribir precios y montos ahora se ven los puntos de miles (248.000) para no tener que contar ceros. Los decimales van con coma.',
+    ],
+  },
+  {
     id: '2026-12-17-precios-productos',
     items: [
       'Productos: los precios de cada tarjeta ya no se pisan entre sí en pantallas chicas y se muestran con separador de miles ($248.000).',

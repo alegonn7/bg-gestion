@@ -7,6 +7,7 @@ import { CameraScanButton, type CameraScanResult } from './CameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
 import { MOTIVOS_REMITO, numeroRemito, type ItemRemito, type MotivoRemito, type Remito } from '@/lib/remitos'
 import { nombreCortable } from '@/lib/nombreCortable'
+import MoneyInput from './MoneyInput'
 
 interface Props {
   inicial?: Partial<NuevoRemito>
@@ -288,9 +289,9 @@ export default function RemitoModal({ inicial, onClose, onCreado }: Props) {
                         className={`${lineInputClass} w-16 md:w-20 text-right`}
                         title="Cantidad"
                       />
-                      <input
-                        type="number" min={0} step="any" value={item.precio ?? ''}
-                        onChange={e => cambiarItem(i, { precio: e.target.value === '' ? null : Number(e.target.value) })}
+                      <MoneyInput
+                        value={item.precio ?? ''}
+                        onValueChange={v => cambiarItem(i, { precio: v === '' ? null : Number(v) })}
                         placeholder="Precio"
                         title="Precio unitario (opcional)"
                         className={`${lineInputClass} w-20 md:w-28 text-right`}

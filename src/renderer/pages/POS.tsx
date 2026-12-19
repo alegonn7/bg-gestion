@@ -13,6 +13,7 @@ import CheckoutModal from '@/components/CheckoutModal'
 import GuardarPresupuestoModal from '@/components/GuardarPresupuestoModal'
 import { numeroPresupuesto } from '@/lib/presupuestos'
 import { nombreCortable } from '@/lib/nombreCortable'
+import MoneyInput from '../components/MoneyInput'
 
 export default function POS() {
   const {
@@ -508,10 +509,9 @@ export default function POS() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Descuento</label>
                 <div className="flex gap-2">
                   <div className="flex-1 min-w-0 flex gap-2">
-                    <input
-                      type="number"
+                    <MoneyInput
                       value={discountInput}
-                      onChange={(e) => setDiscountInput(e.target.value)}
+                      onValueChange={setDiscountInput}
                       placeholder="0"
                       className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg text-sm"
                     />

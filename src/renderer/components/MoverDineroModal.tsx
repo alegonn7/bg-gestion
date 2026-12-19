@@ -8,6 +8,7 @@ import {
   registrarMovimientoInterno,
   type LugarDinero,
 } from '@/lib/movimientosInternos'
+import MoneyInput from './MoneyInput'
 
 /**
  * "Mover dinero": registra un movimiento interno (caja → caja fuerte, depósito en el banco,
@@ -172,9 +173,9 @@ export default function MoverDineroModal({
             <label className="block text-sm font-medium text-gray-700 mb-1">Monto *</label>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-              <input
-                type="text" inputMode="decimal" value={monto}
-                onChange={e => setMonto(e.target.value.replace(/[^0-9.,]/g, ''))}
+              <MoneyInput
+                value={monto}
+                onValueChange={setMonto}
                 className="w-full pl-8 pr-4 py-3 border border-gray-300 rounded-lg text-lg font-semibold focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="0.00" autoFocus
               />

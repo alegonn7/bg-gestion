@@ -17,6 +17,7 @@ import * as Papa from 'papaparse'
 import { fechaLocalISO } from '@/lib/fechas'
 import MoverDineroModal from '@/components/MoverDineroModal'
 import { useCashRegisterStore } from '@/store/cash-register'
+import MoneyInput from '../components/MoneyInput'
 
 // Si la facturación está activa se lee de la configuración fiscal: la organización cargada al
 // iniciar sesión no se entera si se activó después
@@ -403,8 +404,8 @@ function GastosTab() {
               <label className="block text-xs font-medium text-gray-600 mb-1">Monto</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">$</span>
-                <input type="text" inputMode="decimal" value={form.amount}
-                  onChange={e => setForm(f => ({ ...f, amount: e.target.value }))}
+                <MoneyInput value={form.amount}
+                  onValueChange={v => setForm(f => ({ ...f, amount: v }))}
                   placeholder="0"
                   className="w-full pl-7 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
               </div>
@@ -656,10 +657,9 @@ function CuentasTab() {
           <label className="block text-xs font-medium text-gray-600 mb-1">Saldo real ahora</label>
           <div className="relative mb-1">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">$</span>
-            <input
-              type="text" inputMode="decimal"
+            <MoneyInput
               value={realAmount}
-              onChange={e => { setRealAmount(e.target.value); setAdjustError('') }}
+              onValueChange={v => { setRealAmount(v); setAdjustError('') }}
               placeholder="0"
               autoFocus
               className="w-full pl-7 pr-3 py-2.5 border border-gray-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-blue-500 outline-none"
