@@ -7,12 +7,24 @@
 //     ya tiene tiempo pago, el primer débito cae cuando vence (días gratis), así no paga dos veces.
 //   * confirmar: al volver de Mercado Pago o al volver a la ventana, relee los pagos sin esperar el
 //     aviso del webhook. Devuelve el estado.
+//   * transferencia_datos: alias/CBU de Binary Goats y si hay un comprobante en revisión.
+//   * transferencia: el cliente subió el comprobante de una transferencia. De buena fe el mes cuenta
+//     como pagado ya (corre el vencimiento y reactiva la cuenta), le llega un mail a Binary Goats
+//     con el comprobante y queda "en revisión" en el panel superadmin (Confirmar / No llegó).
 // Cancelar el débito sigue siendo cancelar-suscripcion.
 
 import { createClient } from "npm:@supabase/supabase-js@2"
 import { usuarioDeLaSesion } from "../_shared/sesion.ts"
-import { cancelarPlanMP, crearPlanMP, mpFetch, sincronizarSuscripcion } from "../_shared/suscripciones.ts"
-import { confirmarLinkPendiente, crearLinkMes, tieneDebitoVigente, tituloCuota, urlDeVuelta, type SuscripcionCuota } from "../_shared/cuota.ts"
+import { avisarDueno, cancelarPlanMP, crearPlanMP, escapeHtml, formatArs, mpFetch, sincronizarSuscripcion } from "../_shared/suscripciones.ts"
+import {
+  confirmarLinkPendiente,
+  crearLinkMes,
+  fechaCorta,
+  tieneDebitoVigente,
+  tituloCuota,
+  urlDeVuelta,
+  type SuscripcionCuota,
+} from "../_shared/cuota.ts"
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,6 +37,8 @@ const MARGEN_INICIO_MS = 60 * 60 * 1000
 const DIA_MS = 24 * 60 * 60 * 1000
 // Un link de un mes que no se pagó se sigue buscando durante 3 días (efectivo tarda en acreditarse).
 const LINK_VIGENTE_MS = 3 * DIA_MS
+// Comprobantes: fotos o PDF de hasta 6 MB (mismo límite que el bucket comprobantes-cuota).
+const COMPROBANTE_MAX_BYTES = 6 * 1024 * 1024
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders })
@@ -87,6 +101,74 @@ Deno.serve(async (req) => {
         pagadoHasta: sub?.pagado_hasta ?? null,
         debito: sub ? tieneDebitoVigente(sub) : false,
       })
+    }
+
+    if (accion === "transferencia_datos") {
+      const [datos, pendiente] = await Promise.all([datosTransferencia(admin), transferenciaPendiente(admin, sub.id)])
+      return jsonResponse({ ok: true, datos, monto: Number(sub.full_amount), pendiente })
+    }
+
+    if (accion === "transferencia") {
+      if (tieneDebitoVigente(sub)) return errorResponse("Tenés el débito automático activado: la cuota se cobra sola", 409)
+      if (!(Number(sub.full_amount) > 0)) return errorResponse("Tu plan no tiene una cuota cargada. Escribinos por WhatsApp.", 409)
+      const datos = await datosTransferencia(admin)
+      if (!datos) return errorResponse("El pago por transferencia no está disponible. Pagá con Mercado Pago.", 409)
+      if (await transferenciaPendiente(admin, sub.id)) {
+        return errorResponse("Ya tenés un comprobante en revisión. Cuando lo confirmemos vas a poder subir otro.", 409)
+      }
+
+      const archivo = leerComprobante(body?.archivo)
+      if (!archivo) return errorResponse("Subí una foto o un PDF del comprobante (hasta 6 MB).")
+      const ruta = `${organizationId}/${new Date().toISOString().slice(0, 10)}-${crypto.randomUUID()}.${archivo.extension}`
+      const { error: errorSubida } = await admin.storage
+        .from("comprobantes-cuota")
+        .upload(ruta, archivo.bytes, { contentType: archivo.tipo, upsert: false })
+      if (errorSubida) {
+        console.error("cuota/transferencia: no se pudo guardar el comprobante", errorSubida)
+        return errorResponse("No pudimos guardar el comprobante. Probá de nuevo en unos minutos.", 502)
+      }
+
+      const nota = typeof body?.nota === "string" ? body.nota.trim().slice(0, 300) : ""
+      const { data: pago, error: errorPago } = await admin
+        .from("platform_payments")
+        .insert({
+          organization_id: organizationId,
+          subscription_id: sub.id,
+          metodo: "transferencia",
+          meses: 1,
+          amount: Number(sub.full_amount),
+          status: "approved",
+          debit_date: new Date().toISOString(),
+          comprobante_path: ruta,
+          revision: "pendiente",
+          nota: nota || null,
+          registrado_por: actor.email ?? null,
+        })
+        .select("id, periodo_hasta")
+        .single()
+      if (errorPago || !pago) {
+        await admin.storage.from("comprobantes-cuota").remove([ruta]).catch(() => null)
+        if (errorPago?.code === "23505") {
+          return errorResponse("Ya tenés un comprobante en revisión. Cuando lo confirmemos vas a poder subir otro.", 409)
+        }
+        console.error("cuota/transferencia: no se pudo registrar el pago", errorPago)
+        return errorResponse("No pudimos registrar el pago. Probá de nuevo en unos minutos.", 500)
+      }
+
+      const panel = (Deno.env.get("SUPERADMIN_URL") ?? "https://bg-gestion-panel-superadmin.vercel.app").replace(/\/$/, "")
+      await avisarDueno(
+        `Transferencia para confirmar: ${org?.name ?? organizationId}`,
+        `<p><strong>${escapeHtml(org?.name ?? "-")}</strong> subió el comprobante de una transferencia por ${formatArs(Number(sub.full_amount))} ` +
+          `(${escapeHtml(titulo)}, 1 mes). Lo mandó ${escapeHtml(actor.email ?? "-")}.</p>` +
+          (nota ? `<p>Nota del cliente: ${escapeHtml(nota)}</p>` : "") +
+          `<p>Ya se le tomó como pagado: la cuenta queda paga hasta el ${fechaCorta(pago.periodo_hasta)}.</p>` +
+          `<p>El comprobante va adjunto. Fijate si la plata llegó y confirmalo en el panel ` +
+          `(<a href="${panel}/organizations?transferencias=1">Transferencias para confirmar</a>). Si no llegó, tocá "No llegó" y se le descuenta el mes.</p>`,
+        [{ filename: `comprobante-${(org?.name ?? "cliente").replace(/[^\w.-]+/g, "_")}.${archivo.extension}`, content: archivo.bytes, contentType: archivo.tipo }],
+      )
+
+      const { data: despues } = await admin.from("organizations").select("subscription_status").eq("id", organizationId).single()
+      return jsonResponse({ ok: true, pagadoHasta: pago.periodo_hasta, estado: despues?.subscription_status ?? null })
     }
 
     if (accion === "pagar_mes") {
@@ -160,6 +242,51 @@ Deno.serve(async (req) => {
     return errorResponse("No pudimos completar la operación. Probá de nuevo en unos minutos.", 500)
   }
 })
+
+type DatosTransferencia = { alias: string | null; cbu: string | null; titular: string | null; banco: string | null; cuit: string | null }
+
+// Sin alias ni CBU cargados en el panel, la transferencia no se ofrece.
+// deno-lint-ignore no-explicit-any
+async function datosTransferencia(admin: any): Promise<DatosTransferencia | null> {
+  const { data } = await admin.from("platform_datos_transferencia").select("alias, cbu, titular, banco, cuit").eq("id", true).maybeSingle()
+  if (!data || (!data.alias?.trim() && !data.cbu?.trim())) return null
+  return data as DatosTransferencia
+}
+
+// deno-lint-ignore no-explicit-any
+async function transferenciaPendiente(admin: any, subId: string) {
+  const { data } = await admin
+    .from("platform_payments")
+    .select("id, amount, debit_date")
+    .eq("subscription_id", subId)
+    .eq("revision", "pendiente")
+    .maybeSingle()
+  return data ?? null
+}
+
+// El archivo llega en base64 (sin el prefijo data:). El tipo se toma de los primeros bytes, no de lo
+// que diga el navegador.
+function leerComprobante(base64: unknown): { bytes: Uint8Array; tipo: string; extension: string } | null {
+  if (typeof base64 !== "string" || !base64) return null
+  if (base64.length > Math.ceil((COMPROBANTE_MAX_BYTES * 4) / 3) + 4) return null
+  let bytes: Uint8Array
+  try {
+    const bin = atob(base64.replace(/^data:[^,]*,/, ""))
+    bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  } catch {
+    return null
+  }
+  if (bytes.length < 16 || bytes.length > COMPROBANTE_MAX_BYTES) return null
+  const b = bytes
+  const ascii = (desde: number, hasta: number) => String.fromCharCode(...b.slice(desde, hasta))
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { bytes, tipo: "image/jpeg", extension: "jpg" }
+  if (b[0] === 0x89 && ascii(1, 4) === "PNG") return { bytes, tipo: "image/png", extension: "png" }
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return { bytes, tipo: "image/webp", extension: "webp" }
+  if (ascii(0, 5) === "%PDF-") return { bytes, tipo: "application/pdf", extension: "pdf" }
+  if (ascii(4, 8) === "ftyp" && /^(heic|heix|mif1|msf1|heif)$/.test(ascii(8, 12))) return { bytes, tipo: "image/heic", extension: "heic" }
+  return null
+}
 
 function jsonResponse(data: object, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } })
