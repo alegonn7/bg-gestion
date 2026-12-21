@@ -1,7 +1,8 @@
 
 import { useEffect, useState } from 'react'
-import { Download, Filter, Building2, DollarSign, FileText, XCircle, AlertTriangle, Truck } from 'lucide-react'
-import { useSalesStore } from '@/store/sales'
+import { Download, Filter, Building2, DollarSign, FileText, XCircle, AlertTriangle, Truck, Search, X, History } from 'lucide-react'
+import { useSalesStore, TOPE_BUSQUEDA } from '@/store/sales'
+import { coincideProducto, MINIMO_BUSQUEDA } from '@/lib/buscarProducto'
 import { fetchTransferAccountById } from '@/lib/fetch-transfer-account'
 import { inicioDelDia, finDelDia, fechaLocalISO } from '@/lib/fechas'
 import { useBranchesStore } from '@/store/branches'
@@ -31,6 +32,7 @@ export default function SalesHistory() {
     setFilters,
     clearFilters,
     voidedCount,
+    searchTruncated,
   } = useSalesStore()
 
   const { branches, fetchBranches } = useBranchesStore()
@@ -44,7 +46,8 @@ export default function SalesHistory() {
   const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0)
   const [localStartDate, setLocalStartDate] = useState(fechaLocalISO(firstDay))
   const [localEndDate, setLocalEndDate] = useState(fechaLocalISO(lastDay))
-  const [localSearchQuery, setLocalSearchQuery] = useState('')
+  // Buscador de producto: se escribe acá y se busca en el servidor un rato después de dejar de tipear
+  const [textoBusqueda, setTextoBusqueda] = useState(searchQuery)
   const [voidConfirmId, setVoidConfirmId] = useState<string | null>(null)
   const [isVoiding, setIsVoiding] = useState(false)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
@@ -56,6 +59,16 @@ export default function SalesHistory() {
   const [remitosPorVenta, setRemitosPorVenta] = useState<Record<string, Remito[]>>({})
 
   const { config: fiscalConfig, fetchConfig: fetchFiscalConfig, fetchComprobantesDeVentas, getFacturaDeVenta, getNotasDeFactura } = useFiscalStore()
+
+  useEffect(() => {
+    const texto = textoBusqueda.trim()
+    const efectivo = texto.length >= MINIMO_BUSQUEDA ? texto : ''
+    if (efectivo === searchQuery.trim()) return
+    const t = setTimeout(() => setFilters({ searchQuery: efectivo }), 400)
+    return () => clearTimeout(t)
+  }, [textoBusqueda])
+
+  const buscando = searchQuery.trim().length >= MINIMO_BUSQUEDA
 
   const isOwnerOrAdmin = user?.role === 'owner' || user?.role === 'admin'
   const canVoidSale = user?.role === 'owner' || user?.role === 'manager'
@@ -99,7 +112,6 @@ export default function SalesHistory() {
       branchId: selectedBranchId,
       startDate: localStartDate ? inicioDelDia(localStartDate) : null,
       endDate: localEndDate ? finDelDia(localEndDate) : null,
-      searchQuery: localSearchQuery,
       userId: selectedUserId || undefined,
       showVoided: localShowVoided,
     })
@@ -109,7 +121,7 @@ export default function SalesHistory() {
   const handleClearFilters = () => {
     setLocalStartDate('')
     setLocalEndDate('')
-    setLocalSearchQuery('')
+    setTextoBusqueda('')
     setLocalShowVoided(false)
     setSelectedUserId(null)
     clearFilters()
@@ -300,18 +312,13 @@ export default function SalesHistory() {
   }, [sales])
 
   // Filtrar ventas por búsqueda y por mes seleccionado
-  const filteredSales = sales.filter((sale) => {
+  // Buscando un producto, el servidor ya trajo solo esas ventas, de todas las fechas
+  const filteredSales = buscando ? sales : sales.filter((sale) => {
     // Filtrar por mes (estadísticas SIEMPRE mensuales)
     const saleDate = new Date(sale.created_at)
     if (localStartDate && saleDate < inicioDelDia(localStartDate)) return false
     if (localEndDate && saleDate > finDelDia(localEndDate)) return false
-    if (!searchQuery) return true
-    const searchLower = searchQuery.toLowerCase()
-    return (
-      sale.branch_name.toLowerCase().includes(searchLower) ||
-      sale.items.some((item) => item.product_name.toLowerCase().includes(searchLower)) ||
-      formatCurrency(sale.total).includes(searchLower)
-    )
+    return true
   })
 
   // Paginación
@@ -325,6 +332,25 @@ export default function SalesHistory() {
   const totalSales = activeSales.length
   const totalRevenue = activeSales.reduce((sum, sale) => sum + sale.total, 0)
   const averageSale = totalSales > 0 ? totalRevenue / totalSales : 0
+
+  // Resumen de la búsqueda: última venta (no anulada) y unidades vendidas de lo buscado
+  const esBuscado = (item: { product_name: string; barcode?: string | null }) =>
+    buscando && coincideProducto(item.product_name, item.barcode, searchQuery)
+  const ultimaVenta = buscando ? activeSales[0] : undefined
+  const productosUltimaVenta = ultimaVenta
+    ? [...new Set(ultimaVenta.items.filter(esBuscado).map((i) => i.product_name))]
+    : []
+  const unidadesBuscadas = buscando
+    ? activeSales.reduce((sum, s) => sum + s.items.filter(esBuscado).reduce((n, i) => n + Number(i.quantity || 0), 0), 0)
+    : 0
+  const haceCuanto = (fecha: string) => {
+    const dias = Math.round((inicioDelDia(fechaLocalISO(new Date())).getTime() - inicioDelDia(fechaLocalISO(new Date(fecha))).getTime()) / 86400000)
+    if (dias <= 0) return 'hoy'
+    if (dias === 1) return 'ayer'
+    if (dias < 60) return `hace ${dias} días`
+    const meses = Math.floor(dias / 30)
+    return meses < 24 ? `hace ${meses} meses` : `hace ${Math.floor(dias / 365)} años`
+  }
 
   // Resetear página al cambiar filtros o fechas
   useEffect(() => {
@@ -377,6 +403,57 @@ export default function SalesHistory() {
           </button>
         </div>
 
+        {/* Buscador de producto (en todas las fechas) */}
+        <div className="relative mb-4">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+          <input
+            type="search"
+            value={textoBusqueda}
+            onChange={(e) => setTextoBusqueda(e.target.value)}
+            placeholder="Buscar ventas por producto (nombre o código)"
+            className="w-full pl-10 pr-10 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent [&::-webkit-search-cancel-button]:hidden"
+          />
+          {textoBusqueda && (
+            <button
+              onClick={() => { setTextoBusqueda(''); setFilters({ searchQuery: '' }) }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+              aria-label="Borrar búsqueda"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+
+        {buscando ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 md:p-4">
+            {isLoading ? (
+              <p className="text-sm text-gray-600">Buscando «{searchQuery.trim()}» en todas las ventas…</p>
+            ) : ultimaVenta ? (
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="hidden md:block p-2 bg-amber-100 rounded-lg">
+                  <History className="h-6 w-6 text-amber-700" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs md:text-sm text-gray-600">Última vez que se vendió</p>
+                  <p className="text-lg md:text-2xl font-bold text-gray-900">
+                    {formatDate(ultimaVenta.created_at)} <span className="text-sm md:text-base font-medium text-amber-700">({haceCuanto(ultimaVenta.created_at)})</span>
+                  </p>
+                  <p className="text-sm text-gray-700 mt-0.5 [overflow-wrap:anywhere]">{productosUltimaVenta.join(' · ')}</p>
+                  <p className="text-xs md:text-sm text-gray-500 mt-1">
+                    {activeSales.length} venta{activeSales.length === 1 ? '' : 's'} · {unidadesBuscadas.toLocaleString('es-AR')} unidad{unidadesBuscadas === 1 ? '' : 'es'} en total, en todas las fechas
+                    {searchTruncated ? ` (se muestran las ${TOPE_BUSQUEDA} más recientes)` : ''}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-700">
+                {filteredSales.length > 0
+                  ? <>Solo hay ventas anuladas con «{searchQuery.trim()}».</>
+                  : <>No hay ventas de productos con «{searchQuery.trim()}»{isOwnerOrAdmin && branches.length > 1 ? ' en esta sucursal' : ''}.</>}
+              </p>
+            )}
+          </div>
+        ) : (<>
         {/* Stats Cards */}
         <div className="mb-2 flex flex-wrap md:flex-nowrap items-center gap-2">
           <span className="inline-block bg-blue-100 text-blue-700 text-xs font-semibold px-3 py-1 rounded">Estadísticas del mes seleccionado</span>
@@ -424,6 +501,7 @@ export default function SalesHistory() {
             </div>
           </div>
         </div>
+        </>)}
       </div>
 
       {/* Filters Panel */}
@@ -546,7 +624,7 @@ export default function SalesHistory() {
           <div className="text-center py-12">
             <FileText className="h-16 w-16 mx-auto text-gray-400 mb-4" />
             <p className="text-gray-600">No se encontraron ventas</p>
-            <p className="text-sm text-gray-500 mt-1">Intenta ajustar los filtros</p>
+            <p className="text-sm text-gray-500 mt-1">{buscando ? 'Probá con otra palabra o con el código del producto' : 'Intenta ajustar los filtros'}</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -708,7 +786,7 @@ export default function SalesHistory() {
                   <div className="p-4">
                     <div className="space-y-2 mb-4">
                       {sale.items.map((item, index: number) => (
-                        <div key={index} className="flex items-center justify-between gap-3 text-sm">
+                        <div key={index} className={`flex items-center justify-between gap-3 text-sm ${esBuscado(item) ? 'bg-amber-50 ring-1 ring-amber-200 rounded px-2 py-1 -mx-2' : ''}`}>
                           <div className="flex-1 min-w-0">
                             <span className={`font-medium min-w-0 [overflow-wrap:anywhere] ${isVoided ? 'line-through text-gray-400' : ''}`}>{item.product_name}</span>
                             <span className="text-gray-500 ml-2">

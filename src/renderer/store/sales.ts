@@ -2,6 +2,13 @@ import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from './auth'
 import { ventaTieneFacturaVigente } from './fiscal'
+import { MINIMO_BUSQUEDA, coincideProducto, palabrasDeBusqueda, pareceCodigo, patronIlike } from '@/lib/buscarProducto'
+
+/** Tope de ventas que trae una búsqueda por producto (las más recientes). */
+export const TOPE_BUSQUEDA = 500
+
+// Cada búsqueda nueva invalida las respuestas viejas que todavía no llegaron
+let pedidoActual = 0
 
 export interface SaleItem {
   product_id: string
@@ -55,6 +62,8 @@ interface SalesState {
   // independiente de showVoided, para que quede un rastro visible aunque el toggle esté
   // apagado (antes desaparecían del todo, sin ningún indicio).
   voidedCount: number
+  // Búsqueda por producto: true si hubo más ventas que TOPE_BUSQUEDA (se muestran las más recientes)
+  searchTruncated: boolean
 
   // Actions
   fetchSales: () => Promise<void>
@@ -96,12 +105,14 @@ const salesInitialState = {
   selectedUserId: null as string | null,
   showVoided: false,
   voidedCount: 0,
+  searchTruncated: false,
 }
 
 export const useSalesStore = create<SalesState>((set, get) => ({
   ...salesInitialState,
 
   fetchSales: async () => {
+    const pedido = ++pedidoActual
     set({ isLoading: true, error: null })
     
     try {
@@ -109,7 +120,62 @@ export const useSalesStore = create<SalesState>((set, get) => ({
       if (!user) {
         throw new Error('Usuario no autenticado')
       }
-      const { selectedBranchId, startDate, endDate, selectedUserId, showVoided } = get()
+      const { selectedBranchId, startDate, endDate, selectedUserId, showVoided, searchQuery } = get()
+      const busqueda = searchQuery.trim()
+      const buscando = busqueda.length >= MINIMO_BUSQUEDA
+
+      // Sucursal: la propia para encargado/empleado; la elegida (o la del login) para dueño/admin
+      const sucursal = (user.role === 'manager' || user.role === 'employee')
+        ? user.branch_id
+        : (selectedBranchId || useAuthStore.getState().selectedBranch?.id || null)
+
+      // Buscando un producto: primero se buscan en el servidor las ventas (de TODAS las fechas)
+      // que tienen algún producto con ese nombre o código, y después se traen completas.
+      let idsBuscados: string[] | null = null
+      let searchTruncated = false
+      if (buscando) {
+        const consultaIds = (filtrar: (q: any) => any) => {
+          let q = supabase
+            .from('sales')
+            .select('id, created_at, sale_items!inner(products_branch!inner(barcode, product:products!inner(name)))')
+            .order('created_at', { ascending: false })
+            .limit(TOPE_BUSQUEDA + 1)
+          if (!showVoided) q = q.neq('status', 'voided')
+          if (sucursal) q = q.eq('branch_id', sucursal)
+          if (selectedUserId) q = q.eq('created_by', selectedUserId)
+          return filtrar(q)
+        }
+        const consultas = [
+          consultaIds((q) => palabrasDeBusqueda(busqueda).reduce(
+            (acc, palabra) => acc.ilike('sale_items.products_branch.product.name', patronIlike(palabra)), q)),
+        ]
+        if (pareceCodigo(busqueda)) {
+          consultas.push(consultaIds((q) => q.ilike('sale_items.products_branch.barcode', patronIlike(busqueda.toLowerCase()))))
+        }
+        const respuestas = await Promise.all(consultas)
+        const fechas = new Map<string, string>()
+        for (const { data, error } of respuestas) {
+          if (error) throw error
+          if ((data || []).length > TOPE_BUSQUEDA) searchTruncated = true
+          for (const fila of data || []) {
+            // El patrón del servidor trae de más (tildes): se afina acá
+            const coincide = (fila.sale_items || []).some((it: any) =>
+              coincideProducto(it.products_branch?.product?.name, it.products_branch?.barcode, busqueda))
+            if (coincide) fechas.set(fila.id, fila.created_at)
+          }
+        }
+        idsBuscados = [...fechas.entries()]
+          .sort((a, b) => (a[1] < b[1] ? 1 : -1))
+          .slice(0, TOPE_BUSQUEDA)
+          .map(([id]) => id)
+        if (pedido !== pedidoActual) return
+        if (idsBuscados.length === 0) {
+          set({ sales: [], isLoading: false, voidedCount: 0, searchTruncated: false })
+          return
+        }
+      }
+
+      const consultaCompleta = () => {
       let query = supabase
         .from('sales')
         .select(`
@@ -164,16 +230,32 @@ export const useSalesStore = create<SalesState>((set, get) => ({
           query = query.eq('branch_id', branchFilter)
         }
       }
-      if (startDate) {
-        query = query.gte('created_at', startDate.toISOString())
+      return query
       }
-      if (endDate) {
-        const endOfDay = new Date(endDate)
-        endOfDay.setHours(23, 59, 59, 999)
-        query = query.lte('created_at', endOfDay.toISOString())
-      }
-      if (selectedUserId) {
-        query = query.eq('created_by', selectedUserId)
+
+      let query
+      if (idsBuscados) {
+        // La búsqueda por producto ya filtró todo (y no se limita a las fechas elegidas).
+        // De a 100 ids por pedido para no armar una URL gigante.
+        const tandas: string[][] = []
+        for (let i = 0; i < idsBuscados.length; i += 100) tandas.push(idsBuscados.slice(i, i + 100))
+        query = Promise.all(tandas.map((ids) => consultaCompleta().in('id', ids))).then((rs) => ({
+          data: rs.flatMap((r) => r.data || []).sort((a: any, b: any) => (a.created_at < b.created_at ? 1 : -1)),
+          error: rs.find((r) => r.error)?.error ?? null,
+        }))
+      } else {
+        query = consultaCompleta()
+        if (startDate) {
+          query = query.gte('created_at', startDate.toISOString())
+        }
+        if (endDate) {
+          const endOfDay = new Date(endDate)
+          endOfDay.setHours(23, 59, 59, 999)
+          query = query.lte('created_at', endOfDay.toISOString())
+        }
+        if (selectedUserId) {
+          query = query.eq('created_by', selectedUserId)
+        }
       }
 
       // Cuenta de anuladas/reembolsadas en el mismo rango, aparte de showVoided (ver comentario
@@ -200,6 +282,7 @@ export const useSalesStore = create<SalesState>((set, get) => ({
       const [{ data: salesData, error }, { count: voidedCount }] = await Promise.all([query, voidedCountQuery])
 
       if (error) throw error
+      if (pedido !== pedidoActual) return
 
       const sales: Sale[] = (salesData || []).map((sale: any) => ({
         id: sale.id,
@@ -233,10 +316,12 @@ export const useSalesStore = create<SalesState>((set, get) => ({
         transfer_account_name: null // Se puede poblar luego en la UI
       }))
 
-      set({ sales, isLoading: false, voidedCount: voidedCount ?? 0 })
+      // Buscando, el aviso de anuladas del período no aplica
+      set({ sales, isLoading: false, voidedCount: buscando ? 0 : (voidedCount ?? 0), searchTruncated })
 
     } catch (error: any) {
       console.error('Error fetching sales:', error)
+      if (pedido !== pedidoActual) return
       set({ error: error.message, isLoading: false })
     }
   },

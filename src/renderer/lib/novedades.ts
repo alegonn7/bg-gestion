@@ -17,6 +17,12 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
+    id: '2026-12-21-buscar-ventas-producto',
+    items: [
+      'Historial de Ventas: nuevo buscador por producto. Escribí el nombre o el código y ves cuándo se vendió por última vez, en todas las fechas.',
+    ],
+  },
+  {
     id: '2026-12-19-miles-al-escribir',
     items: [
       'Al escribir precios y montos ahora se ven los puntos de miles (248.000) para no tener que contar ceros. Los decimales van con coma.',
