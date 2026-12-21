@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CalendarClock, CheckCircle2, CreditCard, Loader2, RefreshCw, Repeat, AlertTriangle } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
+import PagoTransferencia from './PagoTransferencia'
 import {
   abrirEnNavegador,
   cobroPorSistema,
@@ -206,7 +207,7 @@ export default function MiSuscripcion() {
       )}
 
       {!debito ? (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <section className="bg-white rounded-xl border border-gray-200 p-4 md:p-5 flex flex-col">
             <h3 className="font-semibold text-gray-900 flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-gray-500" /> Pagar un mes
@@ -223,6 +224,19 @@ export default function MiSuscripcion() {
               Pagar {formatArsCuota(sub.full_amount)} con Mercado Pago
             </button>
           </section>
+          <PagoTransferencia
+            deshabilitado={accion !== null}
+            onEnviado={async (r) => {
+              setError('')
+              if (organization?.id) await cargar(organization.id)
+              await refrescarEstadoCuenta()
+              setAviso(
+                r.pagadoHasta
+                  ? `¡Listo! Recibimos el comprobante y tu cuota quedó paga hasta el ${formatFechaCuota(r.pagadoHasta)}. Vamos a revisar la transferencia.`
+                  : '¡Listo! Recibimos el comprobante. Vamos a revisar la transferencia.'
+              )
+            }}
+          />
           <section className="bg-white rounded-xl border border-gray-200 p-4 md:p-5 flex flex-col">
             <h3 className="font-semibold text-gray-900 flex items-center gap-2">
               <Repeat className="w-4 h-4 text-gray-500" /> Débito automático
@@ -276,7 +290,12 @@ export default function MiSuscripcion() {
         ) : (
           <ul className="divide-y divide-gray-100">
             {pagos.map((p) => {
-              const [etiqueta, clases] = ESTADOS_PAGO[p.status] ?? [p.status, 'bg-gray-50 text-gray-600 border-gray-200']
+              const [etiqueta, clases] =
+                p.revision === 'pendiente'
+                  ? ['En revisión', 'bg-yellow-50 text-yellow-700 border-yellow-200']
+                  : p.revision === 'rechazado'
+                    ? ['No llegó', 'bg-red-50 text-red-700 border-red-200']
+                    : ESTADOS_PAGO[p.status] ?? [p.status, 'bg-gray-50 text-gray-600 border-gray-200']
               return (
                 <li key={p.id} className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto] items-center gap-x-4 gap-y-1 px-4 md:px-6 py-3 text-sm">
                   <span className="min-w-0">
@@ -284,7 +303,7 @@ export default function MiSuscripcion() {
                     <span className="block text-xs text-gray-500">
                       {METODOS[p.metodo] ?? p.metodo}
                       {p.meses > 1 ? ` · ${p.meses} meses` : ''}
-                      {p.status === 'approved' && p.periodo_hasta ? ` · cubre hasta el ${formatFechaCuota(p.periodo_hasta)}` : ''}
+                      {p.status === 'approved' && p.revision !== 'pendiente' && p.periodo_hasta ? ` · cubre hasta el ${formatFechaCuota(p.periodo_hasta)}` : ''}
                     </span>
                   </span>
                   <span className="font-medium text-gray-900 text-right">{formatArsCuota(p.amount)}</span>

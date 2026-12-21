@@ -147,7 +147,7 @@ async function recordar(
           ? `<p><a href="${link}" style="display:inline-block; background:#111; color:#fff; padding:10px 18px; border-radius:8px; text-decoration:none;">Pagar con Mercado Pago</a></p>` +
             `<p style="color:#6b6b6b; font-size:13px;">Podés pagar con tarjeta, dinero en cuenta o en efectivo (Rapipago o Pago Fácil).</p>`
           : "") +
-        `<p>También podés pagar o activar el débito automático desde <strong>Mi suscripción</strong>, ${dondePagar(sub)}.</p>` +
+        `<p>También podés pagar por transferencia (subiendo el comprobante) o activar el débito automático desde <strong>Mi suscripción</strong>, ${dondePagar(sub)}.</p>` +
         `<p style="color:#6b6b6b;">Binary Goats</p>` +
         `</div>`,
     })

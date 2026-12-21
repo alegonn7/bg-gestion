@@ -35,6 +35,24 @@ export interface PagoCuota {
   meses: number
   debit_date: string | null
   periodo_hasta: string | null
+  /** Transferencias: pendiente (en revisión, ya cuenta como pagado), confirmado o rechazado */
+  revision: 'pendiente' | 'confirmado' | 'rechazado' | null
+}
+
+export interface DatosTransferencia {
+  alias: string | null
+  cbu: string | null
+  titular: string | null
+  banco: string | null
+  cuit: string | null
+}
+
+export interface InfoTransferencia {
+  /** null: Binary Goats no cargó alias/CBU, no se ofrece la transferencia */
+  datos: DatosTransferencia | null
+  monto: number
+  /** Comprobante en revisión (no se puede subir otro hasta que se confirme) */
+  pendiente: { id: string; amount: number | null; debit_date: string | null } | null
 }
 
 export const DIAS_GRACIA = 5
@@ -61,6 +79,10 @@ interface CuotaState {
   activarDebito: () => Promise<{ diasGratis: number }>
   /** Da de baja la suscripción (solo el dueño): sigue hasta lo pagado y después se suspende */
   cancelarSuscripcion: () => Promise<{ activaHasta: string | null; estado: string | null }>
+  /** Alias/CBU de Binary Goats y si hay un comprobante en revisión */
+  infoTransferencia: () => Promise<InfoTransferencia>
+  /** Sube el comprobante de una transferencia: el mes cuenta como pagado en el momento */
+  enviarComprobante: (archivo: File, nota?: string) => Promise<{ pagadoHasta: string | null; estado: string | null }>
   /** Relee los pagos en Mercado Pago (al volver de pagar). Devuelve el estado de la cuenta. */
   confirmar: () => Promise<{ estado: string | null; pagadoHasta: string | null } | null>
 }
@@ -127,6 +149,50 @@ export async function abrirEnNavegador(url: string) {
   else window.location.href = url
 }
 
+const COMPROBANTE_MAX_BYTES = 6 * 1024 * 1024
+const COMPROBANTE_LADO_MAX = 2000
+
+function leerComoDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader()
+    lector.onload = () => resolve(String(lector.result))
+    lector.onerror = () => reject(new Error('No pudimos leer el archivo. Probá con otro.'))
+    lector.readAsDataURL(blob)
+  })
+}
+
+/**
+ * Comprobante en base64 para la función "cuota". Las fotos se achican (lado mayor 2000 px, JPEG):
+ * una foto del celular pesa varios MB y así sube rápido. Los PDF y lo que el navegador no puede
+ * abrir (HEIC en Windows) van tal cual, hasta 6 MB.
+ */
+async function comprobanteEnBase64(archivo: File): Promise<string> {
+  let blob: Blob = archivo
+  if (archivo.type.startsWith('image/') && !/hei[cf]/i.test(archivo.type)) {
+    try {
+      const imagen = await createImageBitmap(archivo)
+      const escala = Math.min(1, COMPROBANTE_LADO_MAX / Math.max(imagen.width, imagen.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(imagen.width * escala)
+      canvas.height = Math.round(imagen.height * escala)
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(imagen, 0, 0, canvas.width, canvas.height)
+        const jpeg = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.85))
+        if (jpeg && jpeg.size < archivo.size) blob = jpeg
+      }
+      imagen.close()
+    } catch {
+      // se manda el original
+    }
+  }
+  if (blob.size > COMPROBANTE_MAX_BYTES) throw new Error('El archivo es muy grande (máximo 6 MB). Mandá una captura o una foto.')
+  const dataUrl = await leerComoDataUrl(blob)
+  return dataUrl.slice(dataUrl.indexOf(',') + 1)
+}
+
 async function llamarFuncion<T>(nombre: string, body: Record<string, unknown>): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Tu sesión venció. Volvé a iniciar sesión.')
@@ -166,7 +232,7 @@ export const useCuotaStore = create<CuotaState>((set, get) => ({
         .maybeSingle(),
       supabase
         .from('platform_payments')
-        .select('id, amount, status, metodo, meses, debit_date, periodo_hasta')
+        .select('id, amount, status, metodo, meses, debit_date, periodo_hasta, revision')
         .eq('organization_id', organizationId)
         .order('debit_date', { ascending: false })
         .limit(12),
@@ -197,6 +263,21 @@ export const useCuotaStore = create<CuotaState>((set, get) => ({
   cancelarSuscripcion: async () => {
     const r = await llamarFuncion<{ activaHasta: string | null; estado: string | null }>('cancelar-suscripcion', {})
     return { activaHasta: r.activaHasta ?? null, estado: r.estado ?? null }
+  },
+
+  infoTransferencia: async () => {
+    const r = await llamarFuncion<InfoTransferencia>('cuota', { accion: 'transferencia_datos' })
+    return { datos: r.datos ?? null, monto: Number(r.monto ?? 0), pendiente: r.pendiente ?? null }
+  },
+
+  enviarComprobante: async (archivo: File, nota?: string) => {
+    const base64 = await comprobanteEnBase64(archivo)
+    const r = await llamarFuncion<{ pagadoHasta: string | null; estado: string | null }>('cuota', {
+      accion: 'transferencia',
+      archivo: base64,
+      nota: nota?.trim() || undefined,
+    })
+    return { pagadoHasta: r.pagadoHasta ?? null, estado: r.estado ?? null }
   },
 
   confirmar: async () => {

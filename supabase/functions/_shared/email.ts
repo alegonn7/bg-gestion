@@ -29,11 +29,14 @@ export async function sendEmail({
   subject,
   html,
   fromName,
+  attachments,
 }: {
   to: string
   subject: string
   html: string
   fromName?: string
+  /** Archivos adjuntos (por ejemplo el comprobante de una transferencia). */
+  attachments?: { filename: string; content: Uint8Array; contentType?: string }[]
 }): Promise<void> {
   const client = getTransporter()
   const fromAddress = Deno.env.get("SMTP_USER")
@@ -49,6 +52,7 @@ export async function sendEmail({
       to,
       subject,
       html,
+      ...(attachments?.length ? { attachments } : {}),
     })
   } catch (err) {
     console.error("sendEmail: SMTP falló -- destinatario:", to, err)
