@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
           (nota ? `<p>Nota del cliente: ${escapeHtml(nota)}</p>` : "") +
           `<p>Ya se le tomó como pagado: la cuenta queda paga hasta el ${fechaCorta(pago.periodo_hasta)}.</p>` +
           `<p>El comprobante va adjunto. Fijate si la plata llegó y confirmalo en el panel ` +
-          `(<a href="${panel}/organizations?transferencias=1">Transferencias para confirmar</a>). Si no llegó, tocá "No llegó" y se le descuenta el mes.</p>`,
+          `(<a href="${panel}/cobros">Transferencias para confirmar</a>). Si no llegó, tocá "No llegó" y se le descuenta el mes.</p>`,
         [{ filename: `comprobante-${(org?.name ?? "cliente").replace(/[^\w.-]+/g, "_")}.${archivo.extension}`, content: archivo.bytes, contentType: archivo.tipo }],
       )
 
