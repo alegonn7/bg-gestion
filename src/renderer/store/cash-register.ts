@@ -41,6 +41,66 @@ interface CashRegisterState {
   closeRegister: (closingAmount: number, notes?: string, retiroFuerte?: number) => Promise<{ success: boolean; error?: string }>
 }
 
+export interface ResumenArqueo {
+  apertura: number
+  efectivoVentas: number
+  tarjetaVentas: number
+  transferenciaVentas: number
+  cantidadVentas: number
+  /** Ingresos y gastos cargados en esta caja que salieron/entraron del efectivo de la caja */
+  ingresosCaja: number
+  gastosCaja: number
+  esperado: number
+}
+
+/**
+ * Cuánto efectivo debería haber en la caja: apertura + ventas en efectivo + ingresos de caja −
+ * gastos de caja. Lo usan el cierre y el resumen en vivo, así los dos dan exactamente lo mismo.
+ */
+export async function calcularArqueo(caja: Pick<CashRegister, 'id' | 'branch_id' | 'opened_at' | 'opening_amount'>, hasta?: string | null): Promise<ResumenArqueo> {
+  // Ventas del turno de ESTA caja (su sucursal, no la que esté elegida en pantalla). Excluye las
+  // anuladas y las online ('Online'): nunca pasaron por la caja física, se cobran por Mercado Pago
+  // o se coordinan por WhatsApp.
+  let q = supabase
+    .from('sales')
+    .select('status, cash_amount, card_amount, transfer_amount')
+    .eq('branch_id', caja.branch_id)
+    .gte('created_at', caja.opened_at)
+    .neq('status', 'voided')
+    .neq('payment_method', 'Online')
+    .limit(10000)
+  if (hasta) q = q.lte('created_at', hasta)
+  const { data: salesData, error: salesError } = await q
+  if (salesError) throw salesError
+
+  const ventas = (salesData || []).filter((s: any) => s.status !== 'voided')
+  const suma = (k: 'cash_amount' | 'card_amount' | 'transfer_amount') =>
+    ventas.reduce((t: number, s: any) => t + (Number(s[k]) || 0), 0)
+
+  // Movimientos cargados en esta caja. Solo cuentan los que salen o entran del efectivo de la caja.
+  const { data: emData, error: emError } = await supabase
+    .from('extra_movements')
+    .select('type, amount, source')
+    .eq('cash_register_id', caja.id)
+  if (emError) throw emError
+  const deCaja = (emData || []).filter((m: any) => m.source === 'cash' || !m.source)
+  const ingresosCaja = deCaja.filter((m: any) => m.type === 'ingreso').reduce((t: number, m: any) => t + (Number(m.amount) || 0), 0)
+  const gastosCaja = deCaja.filter((m: any) => m.type === 'gasto').reduce((t: number, m: any) => t + (Number(m.amount) || 0), 0)
+
+  const apertura = Number(caja.opening_amount) || 0
+  const efectivoVentas = suma('cash_amount')
+  return {
+    apertura,
+    efectivoVentas,
+    tarjetaVentas: suma('card_amount'),
+    transferenciaVentas: suma('transfer_amount'),
+    cantidadVentas: ventas.length,
+    ingresosCaja,
+    gastosCaja,
+    esperado: Math.round((apertura + efectivoVentas + ingresosCaja - gastosCaja) * 100) / 100,
+  }
+}
+
 export const useCashRegisterStore = create<CashRegisterState>((set, get) => ({
   registers: [],
   currentRegister: null,
@@ -213,62 +273,20 @@ export const useCashRegisterStore = create<CashRegisterState>((set, get) => ({
 
   closeRegister: async (closingAmount: number, notes?: string, retiroFuerte?: number) => {
     try {
-      const { user, selectedBranch } = useAuthStore.getState()
+      const { user } = useAuthStore.getState()
       if (!user) return { success: false, error: 'No autenticado' }
 
       const current = get().currentRegister
       if (!current) return { success: false, error: 'No hay caja abierta' }
 
-      const branchId = (user.role === 'owner' || user.role === 'admin')
-        ? selectedBranch?.id
-        : user.branch_id
-
-      // Obtener ventas realizadas durante este turno de caja -- excluye ventas online
-      // ('Online'): nunca pasaron por esta caja física (no tienen cash_amount/card_amount/
-      // transfer_amount, se cobran por Mercado Pago), así que no deben contarse acá ni en
-      // salesCount -- si no, el conteo de ventas queda mayor a la plata que efectivamente
-      // sumaron cashSales/cardSales/transferSales, algo que se veía contradictorio en la UI.
-      const { data: salesData } = await supabase
-        .from('sales')
-        .select('total, payment_method, status, cash_amount, card_amount, transfer_amount')
-        .eq('branch_id', branchId!)
-        .gte('created_at', current.opened_at)
-        .neq('status', 'voided')
-        .neq('payment_method', 'Online')
-
-      const activeSales = (salesData || []).filter(s => s.status !== 'voided')
-      const cashSales = activeSales.reduce((sum, s) => sum + (Number(s.cash_amount) || 0), 0)
-      const cardSales = activeSales.reduce((sum, s) => sum + (Number(s.card_amount) || 0), 0)
-      const transferSales = activeSales.reduce((sum, s) => sum + (Number(s.transfer_amount) || 0), 0)
+      // Mismo cálculo que se muestra en pantalla mientras la caja está abierta
+      const r = await calcularArqueo(current)
+      const cashSales = r.efectivoVentas
+      const cardSales = r.tarjetaVentas
+      const transferSales = r.transferenciaVentas
       const totalSalesAmount = cashSales + cardSales + transferSales
-      const salesCount = activeSales.length
-
-      // Obtener movimientos extraordinarios
-      let extraIncomes = 0
-      let extraExpenses = 0
-      try {
-        // Se leen de la base (antes se usaba lo cargado en pantalla, que quedaba vacío si nunca se
-        // abría la ventana de movimientos, o desactualizado si otra sucursal le mandó efectivo).
-        const { data: emData, error: emError } = await supabase
-          .from('extra_movements')
-          .select('type, amount, source')
-          .eq('cash_register_id', current.id)
-        let extraMovements: { type: string; amount: number; source: string | null }[]
-        if (emError) {
-          const { useExtraMovementsStore } = await import('./extra-movements')
-          extraMovements = useExtraMovementsStore.getState().movements.filter(m => m.cash_register_id === current.id)
-        } else {
-          extraMovements = (emData || []).map((m: any) => ({ ...m, amount: Number(m.amount) || 0 }))
-        }
-        // Solo contar ingresos que vienen de la caja física
-        extraIncomes = extraMovements.filter(m => m.type === 'ingreso' && (m.source === 'cash' || !m.source)).reduce((sum, m) => sum + m.amount, 0)
-        // Solo contar gastos que vienen de la caja física
-        extraExpenses = extraMovements.filter(m => m.type === 'gasto' && (m.source === 'cash' || !m.source)).reduce((sum, m) => sum + m.amount, 0)
-      } catch (e) {
-        // Si falla, no suma nada
-      }
-
-      const expectedAmount = current.opening_amount + cashSales + extraIncomes - extraExpenses
+      const salesCount = r.cantidadVentas
+      const expectedAmount = r.esperado
       const difference = closingAmount - expectedAmount
 
       const { error } = await db

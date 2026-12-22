@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useVerMas, BotonVerMas } from '@/components/VerMas'
-import { Wallet, ArrowUpCircle, ArrowDownCircle, Clock, AlertTriangle, CheckCircle, XCircle, TrendingUp, CreditCard, Banknote, Download, ListPlus, SlidersHorizontal, Star, Trash2, ArrowLeftRight } from 'lucide-react'
-import { useCashRegisterStore, type CashRegister } from '@/store/cash-register'
+import { Wallet, ArrowUpCircle, ArrowDownCircle, Clock, AlertTriangle, CheckCircle, XCircle, TrendingUp, CreditCard, Banknote, Download, ListPlus, SlidersHorizontal, Star, Trash2, ArrowLeftRight, RefreshCw } from 'lucide-react'
+import { useCashRegisterStore, calcularArqueo, type CashRegister, type ResumenArqueo } from '@/store/cash-register'
 import { useAuthStore } from '@/store/auth'
 import { useUsersStore } from '@/store/users'
 import * as Papa from 'papaparse'
@@ -456,6 +456,35 @@ function ExtraMovementsViewer({ cashRegisterId, from, to, branchId }: { cashRegi
   )
 }
 
+// Cuenta del efectivo esperado, renglón por renglón
+function DesgloseEsperado({ r, formatCurrency, contado = null }: { r: ResumenArqueo; formatCurrency: (n: number) => string; contado?: number | null }) {
+  const fila = (label: string, valor: string, cls = 'text-gray-900') => (
+    <div className="flex justify-between gap-3 text-sm"><span className="text-gray-600">{label}</span><span className={`font-medium whitespace-nowrap ${cls}`}>{valor}</span></div>
+  )
+  const diferencia = contado === null ? null : Math.round((contado - r.esperado) * 100) / 100
+  return (
+    <div className="space-y-1">
+      {fila('Apertura', formatCurrency(r.apertura))}
+      {fila(`+ Ventas en efectivo (${r.cantidadVentas} ${r.cantidadVentas === 1 ? 'venta' : 'ventas'} en total)`, formatCurrency(r.efectivoVentas), 'text-green-700')}
+      {r.ingresosCaja > 0 && fila('+ Ingresos de caja', formatCurrency(r.ingresosCaja), 'text-green-700')}
+      {r.gastosCaja > 0 && fila('− Gastos / salidas de caja', formatCurrency(r.gastosCaja), 'text-red-600')}
+      <div className="flex justify-between gap-3 text-sm pt-1 border-t border-gray-200">
+        <span className="font-semibold text-gray-800">= Efectivo esperado</span>
+        <span className="font-bold text-gray-900 whitespace-nowrap">{formatCurrency(r.esperado)}</span>
+      </div>
+      {diferencia !== null && (
+        <div className="flex justify-between gap-3 text-sm">
+          <span className="text-gray-600">Diferencia con lo contado</span>
+          <span className={`font-bold whitespace-nowrap ${diferencia === 0 ? 'text-green-600' : diferencia > 0 ? 'text-blue-600' : 'text-red-600'}`}>
+            {diferencia > 0 ? '+' : ''}{formatCurrency(diferencia)} {diferencia === 0 ? '· cuadra' : diferencia > 0 ? '· sobra' : '· falta'}
+          </span>
+        </div>
+      )}
+      <p className="text-[11px] text-gray-400 pt-1">Tarjeta ({formatCurrency(r.tarjetaVentas)}) y transferencias ({formatCurrency(r.transferenciaVentas)}) no van en el efectivo.</p>
+    </div>
+  )
+}
+
 export default function CashRegisterPage() {
   const [showExtraModal, setShowExtraModal] = useState(false)
   const [showMoverDinero, setShowMoverDinero] = useState(false)
@@ -486,6 +515,27 @@ export default function CashRegisterPage() {
     fetchRegisters()
     fetchUsers()
   }, [])
+
+  // Resumen en vivo de la caja abierta (lo mismo que se va a guardar al cerrar). Solo lo ven el
+  // dueño y los administradores: el empleado cuenta sin saber cuánto "debería" haber.
+  const puedeVerEsperado = user?.role === 'owner' || user?.role === 'admin'
+  const [resumen, setResumen] = useState<ResumenArqueo | null>(null)
+  const [cargandoResumen, setCargandoResumen] = useState(false)
+  const [errorResumen, setErrorResumen] = useState('')
+  const actualizarResumen = async () => {
+    if (!currentRegister || !puedeVerEsperado) { setResumen(null); return }
+    setCargandoResumen(true)
+    setErrorResumen('')
+    try {
+      setResumen(await calcularArqueo(currentRegister))
+    } catch (e: any) {
+      setErrorResumen(e?.message || 'No se pudo calcular')
+    } finally {
+      setCargandoResumen(false)
+    }
+  }
+  useEffect(() => { actualizarResumen() // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentRegister?.id, puedeVerEsperado])
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
@@ -643,7 +693,7 @@ export default function CashRegisterPage() {
             <p className="text-sm text-gray-500 mt-1">Controla la apertura y cierre de caja de tu sucursal</p>
           </div>
           {currentRegister ? (
-            <button onClick={() => { setShowCloseModal(true); setErrorMsg('') }} className="flex items-center gap-2 px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium">
+            <button onClick={() => { setShowCloseModal(true); setErrorMsg(''); actualizarResumen() }} className="flex items-center gap-2 px-5 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium">
               <ArrowDownCircle className="w-5 h-5" /> Cerrar Caja
             </button>
           ) : (
@@ -678,11 +728,28 @@ export default function CashRegisterPage() {
                 <ArrowLeftRight className="w-4 h-4" /> Mover dinero
               </button>
             </div>
+            {puedeVerEsperado && (
+              <div className="bg-white border border-gray-200 rounded-lg p-4 mb-2 mt-2">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <p className="text-sm font-semibold text-gray-800">Efectivo que debería haber ahora</p>
+                  <button onClick={actualizarResumen} disabled={cargandoResumen} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50">
+                    <RefreshCw className={`w-3.5 h-3.5 ${cargandoResumen ? 'animate-spin' : ''}`} /> Actualizar
+                  </button>
+                </div>
+                {errorResumen ? (
+                  <p className="text-xs text-red-600">{errorResumen}</p>
+                ) : resumen ? (
+                  <DesgloseEsperado r={resumen} formatCurrency={formatCurrency} />
+                ) : (
+                  <p className="text-xs text-gray-400">Calculando…</p>
+                )}
+              </div>
+            )}
             {showMoverDinero && (
               <MoverDineroModal
                 cajaActualId={currentRegister.id}
                 onClose={() => setShowMoverDinero(false)}
-                onSaved={() => useExtraMovementsStore.getState().fetchByRegister(currentRegister.id)}
+                onSaved={() => { useExtraMovementsStore.getState().fetchByRegister(currentRegister.id); actualizarResumen() }}
               />
             )}
             {showExtraModal && (
@@ -691,7 +758,7 @@ export default function CashRegisterPage() {
                   {/* La X va en el encabezado (antes flotaba encima del campo Monto) */}
                   <div className="flex items-center justify-between gap-3 mb-4">
                     <h3 className="text-lg font-bold flex items-center gap-2"><ListPlus className="w-5 h-5" /> Movimientos Extraordinarios</h3>
-                    <button type="button" onClick={() => setShowExtraModal(false)} className="text-gray-400 hover:text-gray-700 flex-shrink-0" aria-label="Cerrar">
+                    <button type="button" onClick={() => { setShowExtraModal(false); actualizarResumen() }} className="text-gray-400 hover:text-gray-700 flex-shrink-0" aria-label="Cerrar">
                       <XCircle className="w-6 h-6" />
                     </button>
                   </div>
@@ -913,6 +980,11 @@ export default function CashRegisterPage() {
             <div className="bg-gray-50 rounded-lg p-4 mb-4 space-y-2">
               <div className="flex justify-between text-sm"><span className="text-gray-600">Abierta:</span><span className="font-medium">{formatDate(currentRegister.opened_at)}</span></div>
               <div className="flex justify-between text-sm"><span className="text-gray-600">Monto apertura:</span><span className="font-bold text-gray-900">{formatCurrency(currentRegister.opening_amount)}</span></div>
+              {puedeVerEsperado && resumen && (
+                <div className="pt-2 border-t border-gray-200">
+                  <DesgloseEsperado r={resumen} formatCurrency={formatCurrency} contado={closingAmount.trim() ? (parseFloat(closingAmount) || 0) : null} />
+                </div>
+              )}
             </div>
             <div className="space-y-4">
               <div>
@@ -1028,6 +1100,17 @@ export default function CashRegisterPage() {
                   <div>
                     <p className="text-sm font-medium text-gray-700">Monto Esperado</p>
                     <p className="text-base md:text-lg font-bold">{formatCurrency(showDetailModal.expected_amount || 0)}</p>
+                    {(() => {
+                      // Esperado = apertura + ventas en efectivo + ingresos de caja − gastos de caja.
+                      // Se muestra la cuenta para que se pueda seguir (antes solo se veía el total).
+                      const mov = Math.round(((showDetailModal.expected_amount || 0) - (showDetailModal.opening_amount || 0) - (showDetailModal.cash_sales_total || 0)) * 100) / 100
+                      return (
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Apertura {formatCurrency(showDetailModal.opening_amount || 0)} + efectivo {formatCurrency(showDetailModal.cash_sales_total || 0)}
+                          {mov !== 0 && <> {mov > 0 ? '+' : '−'} movimientos de caja {formatCurrency(Math.abs(mov))}</>}
+                        </p>
+                      )
+                    })()}
                   </div>
                   <div className="text-center">
                     <p className="text-sm font-medium text-gray-700">Diferencia</p>

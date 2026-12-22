@@ -4,6 +4,7 @@ import { usePOSStore, getEffectivePrice, cartItemUnitPrice } from '@/store/pos'
 import { useProductsStore } from '@/store/products'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
+import { useCashRegisterStore } from '@/store/cash-register'
 import { useDollarStore } from '@/store/dollar'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 import { CameraScanButton, type CameraScanResult } from '@/components/CameraScanner'
@@ -46,6 +47,18 @@ export default function POS() {
   const [discountError, setDiscountError] = useState('')
   const barcodeRef = useRef<HTMLInputElement>(null)
   const { selectedBranch } = useAuthStore()
+  // Aviso si se vende sin caja abierta: esas ventas no entran en ningún arqueo, y la plata aparece
+  // después como sobrante. Solo para sucursales que usan el arqueo (alguna vez abrieron caja).
+  const { currentRegister, fetchCurrentRegister } = useCashRegisterStore()
+  const [usaArqueo, setUsaArqueo] = useState(false)
+  useEffect(() => {
+    fetchCurrentRegister()
+    const branchId = selectedBranch?.id || useAuthStore.getState().user?.branch_id
+    if (!branchId) return
+    supabase.from('cash_registers').select('id').eq('branch_id', branchId).limit(1)
+      .then(({ data }) => setUsaArqueo((data || []).length > 0))
+  }, [selectedBranch?.id, fetchCurrentRegister])
+  const sinCajaAbierta = usaArqueo && !currentRegister
   const { blueRate, manualMode, manualBlueRate, fetchBlueRate } = useDollarStore()
   const effectiveBlueRate = manualMode && manualBlueRate ? manualBlueRate : blueRate;
   const [scanFeedback, setScanFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -180,6 +193,12 @@ export default function POS() {
           scanFeedback.type === 'success' ? 'bg-green-600' : 'bg-red-600'
         }`}>
           {scanFeedback.message}
+        </div>
+      )}
+
+      {sinCajaAbierta && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 md:px-6 py-2 text-xs md:text-sm text-amber-800">
+          <span className="font-semibold">No hay caja abierta.</span> Lo que vendas ahora no va a entrar en ningún arqueo. Abrí la caja en Arqueo de Caja antes de cobrar.
         </div>
       )}
 
