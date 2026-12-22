@@ -51,7 +51,10 @@ const REMITO_POR_MOVIMIENTO: Record<string, MotivoRemito> = {
 export default function InventoryMovementModal({ product, isOpen, onClose }: InventoryMovementModalProps) {
   const { user, branch, organization } = useAuthStore()
   const { updateProduct } = useProductsStore()
-  const { currentRegister } = useCashRegisterStore()
+  const { currentRegister, fetchCurrentRegister } = useCashRegisterStore()
+  // La caja abierta se busca acá mismo: antes solo se conocía si en esta sesión se había entrado a
+  // Arqueo de Caja, y si no, una compra pagada "de caja" quedaba afuera del arqueo (faltante).
+  useEffect(() => { fetchCurrentRegister() }, [fetchCurrentRegister])
   const { accounts, fetchAccounts } = useTransferAccounts()
 
   const [loading, setLoading] = useState(false)

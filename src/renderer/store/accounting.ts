@@ -178,6 +178,8 @@ interface AccountingState {
     source: string
     transfer_account_id?: string | null
     fecha: string
+    /** Caja abierta a la que pertenece (efectivo de la caja hoy): así entra en su arqueo */
+    cash_register_id?: string | null
   }) => Promise<void>
 }
 
@@ -430,7 +432,7 @@ export const useAccountingStore = create<AccountingState>((set, get) => ({
     if (!user || !organization) throw new Error('No autenticado')
     const { error } = await supabase.from('extra_movements').insert({
       organization_id: organization.id,
-      cash_register_id: null,
+      cash_register_id: data.cash_register_id || null,
       type: data.type,
       amount: data.amount,
       description: data.description,

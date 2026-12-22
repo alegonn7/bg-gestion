@@ -254,6 +254,8 @@ type LedgerEntry = {
 
 function GastosTab() {
   const { rawExtraMovements, rawSales, createOperation } = useAccountingStore()
+  const { currentRegister, fetchCurrentRegister } = useCashRegisterStore()
+  useEffect(() => { fetchCurrentRegister() }, [fetchCurrentRegister])
   const { accounts: transferAccounts, fetchAccounts } = useTransferAccounts()
 
   const [showForm, setShowForm] = useState(false)
@@ -328,6 +330,9 @@ function GastosTab() {
     if (!form.description.trim()) { setFormError('La descripción es obligatoria'); return }
     setSaving(true)
     try {
+      // Un gasto o ingreso de "Efectivo (caja)" de HOY con la caja abierta sale (o entra) del cajón:
+      // va a esa caja para que el arqueo lo descuente. Antes quedaba suelto y el arqueo no lo veía.
+      const deLaCajaAbierta = form.source === 'cash' && !!currentRegister && form.fecha === fechaLocalISO(new Date())
       await createOperation({
         type: form.type,
         amount,
@@ -335,7 +340,8 @@ function GastosTab() {
         category: form.category || null,
         source: form.source,
         transfer_account_id: form.source === 'bank' ? form.transfer_account_id || null : null,
-        fecha: new Date(form.fecha + 'T12:00:00').toISOString(),
+        fecha: deLaCajaAbierta ? new Date().toISOString() : new Date(form.fecha + 'T12:00:00').toISOString(),
+        cash_register_id: deLaCajaAbierta ? currentRegister!.id : null,
       })
       setForm({ type: 'gasto', fecha: fechaLocalISO(new Date()), amount: '', description: '', category: '', source: 'cash', transfer_account_id: '' })
       setShowForm(false)
