@@ -17,13 +17,6 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
-    id: '2026-12-22-arqueo-desglose',
-    items: [
-      'Arqueo de Caja: con la caja abierta, el dueño ve cuánto efectivo debería haber y de dónde sale la cuenta (apertura + ventas en efectivo ± movimientos).',
-      'Los gastos en "Efectivo (caja)" cargados en Contabilidad y las compras pagadas de caja ahora se descuentan del arqueo. Punto de Venta avisa si estás vendiendo sin caja abierta.',
-    ],
-  },
-  {
     id: '2026-12-21-buscar-ventas-producto',
     items: [
       'Historial de Ventas: nuevo buscador por producto. Escribí el nombre o el código y ves cuándo se vendió por última vez, en todas las fechas.',
