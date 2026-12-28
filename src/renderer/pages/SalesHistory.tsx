@@ -7,7 +7,7 @@ import { fetchTransferAccountById } from '@/lib/fetch-transfer-account'
 import { inicioDelDia, finDelDia, fechaLocalISO } from '@/lib/fechas'
 import { useBranchesStore } from '@/store/branches'
 import { useAuthStore } from '@/store/auth'
-import jsPDF from 'jspdf'
+import { crearTicketPdf, cargarLogoTicket } from '@/lib/ticketPdf'
 import { useUsersStore } from '@/store/users'
 import { useFiscalStore, condicionDeVenta, saldoDeFactura, TIPO_COMPROBANTE_LABELS, type FiscalComprobante } from '@/store/fiscal'
 import { useRemitosStore, descargarRemitoPdf } from '@/store/remitos'
@@ -138,162 +138,35 @@ export default function SalesHistory() {
   }
 
   const generatePDF = async (sale: any) => {
-    const doc = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: [80, 200],
-    })
-
-    // ✅ Fix timezone en el PDF: convertir created_at de UTC a Argentina
+    // Fecha y hora de la venta en hora de Argentina (created_at viene en UTC)
     const saleDate = new Date(sale.created_at)
-    const fechaVenta = saleDate.toLocaleDateString('es-AR', {
-      timeZone: 'America/Argentina/Buenos_Aires',
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    })
-    const horaVenta = saleDate.toLocaleTimeString('es-AR', {
-      timeZone: 'America/Argentina/Buenos_Aires',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    })
+    const tz = 'America/Argentina/Buenos_Aires'
 
-    const companyName = organization?.name || 'Mi Negocio'
-    let startY = 8
-
-    // Logo de la empresa (si existe)
-    if (organization?.logo_url) {
-      try {
-        const img = new Image()
-        img.crossOrigin = 'anonymous'
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve()
-          img.onerror = () => reject()
-          img.src = organization.logo_url!
-        })
-        const maxH = 18
-        const maxW = 30
-        const ratio = Math.min(maxW / img.width, maxH / img.height)
-        const imgW = img.width * ratio
-        const imgH = img.height * ratio
-        const imgX = (80 - imgW) / 2
-        doc.addImage(img, 'PNG', imgX, startY, imgW, imgH)
-        startY += imgH + 5
-      } catch {
-        // Si falla la carga del logo, continuar sin él
-      }
-    }
-
-    // Nombre de la empresa
-    doc.setFontSize(11)
-    doc.setFont('helvetica', 'bold')
-    doc.text(companyName, 40, startY, { align: 'center' })
-    startY += 5
-
-    // Sucursal
-    doc.setFontSize(9)
-    doc.setFont('helvetica', 'normal')
-    doc.text(sale.branch_name, 40, startY, { align: 'center' })
-    startY += 6
-
-    // Título del comprobante
-    doc.setFontSize(12)
-    doc.setFont('helvetica', 'bold')
-    doc.text('COMPROBANTE DE VENTA', 40, startY, { align: 'center' })
-    startY += 4
-
-    // Leyenda: documento no fiscal
-    doc.setFontSize(7)
-    doc.setFont('helvetica', 'italic')
-    doc.text('DOCUMENTO NO VALIDO COMO FACTURA', 40, startY, { align: 'center' })
-    startY += 5
-
-    // Fecha y hora
-    doc.setFontSize(8)
-    doc.setFont('helvetica', 'normal')
-    doc.text(`Fecha: ${fechaVenta}`, 5, startY)
-    startY += 4
-    doc.text(`Hora: ${horaVenta}`, 5, startY)
-    startY += 4
-
-    // Separador
-    doc.line(5, startY, 75, startY)
-
-    // Items header
-    doc.setFontSize(9)
-    doc.setFont('helvetica', 'bold')
-    doc.text('PRODUCTOS', 5, startY + 6)
-
-    // Items
-    let yPos = startY + 12
-    sale.items.forEach((item: any) => {
-      doc.setFont('helvetica', 'normal')
-      doc.text(`${item.product_name}`, 5, yPos)
-      doc.text(`${item.quantity} x ${formatCurrency(item.price)}`, 5, yPos + 4, { align: 'left' })
-      doc.text(formatCurrency(item.subtotal), 75, yPos + 4, { align: 'right' })
-      yPos += 10
-    })
-
-    // Separador
-    doc.line(5, yPos, 75, yPos)
-    yPos += 5
-
-    // Subtotal
-    doc.setFontSize(10)
-    doc.setFont('helvetica', 'normal')
-    doc.text('Subtotal:', 5, yPos)
-    doc.text(formatCurrency(sale.subtotal), 75, yPos, { align: 'right' })
-    yPos += 5
-
-    // Descuento (si hay)
-    if (sale.discount > 0) {
-      doc.text('Descuento:', 5, yPos)
-      doc.text(`-${formatCurrency(sale.discount)}`, 75, yPos, { align: 'right' })
-      yPos += 5
-    }
-
-    // Recargo por cuotas (tarjeta de crédito)
+    const filas = [{ etiqueta: 'Subtotal:', valor: formatCurrency(sale.subtotal) }]
+    if (sale.discount > 0) filas.push({ etiqueta: 'Descuento:', valor: `-${formatCurrency(sale.discount)}` })
     if ((sale.card_surcharge_amount ?? 0) > 0) {
-      doc.text(`Recargo financiero (${sale.card_installments} cuotas):`, 5, yPos)
-      doc.text(`+${formatCurrency(sale.card_surcharge_amount ?? 0)}`, 75, yPos, { align: 'right' })
-      yPos += 5
+      filas.push({
+        etiqueta: `Recargo financiero (${sale.card_installments} cuotas):`,
+        valor: `+${formatCurrency(sale.card_surcharge_amount ?? 0)}`,
+      })
     }
 
-    // Línea antes del total
-    doc.line(5, yPos, 75, yPos)
-    yPos += 5
-
-    // Total
-    doc.setFontSize(12)
-    doc.setFont('helvetica', 'bold')
-    doc.text('TOTAL:', 5, yPos)
-    doc.text(formatCurrency(sale.total), 75, yPos, { align: 'right' })
-    yPos += 8
-
-    // Método de pago
-    doc.setFontSize(9)
-    doc.setFont('helvetica', 'normal')
-    doc.text(`Metodo de pago: ${sale.payment_method}${sale.card_installments && sale.card_installments > 1 ? ` en ${sale.card_installments} cuotas` : ''}`, 5, yPos)
-    yPos += 6
-
-    // Empleado
-    if (sale.created_by_name) {
-      doc.text(`Atendio: ${sale.created_by_name}`, 5, yPos)
-      yPos += 6
-    }
-
-    // Footer
-    doc.setFontSize(8)
-    doc.text('Gracias por su compra!', 40, yPos, { align: 'center' })
-    yPos += 5
-    doc.setFontSize(6)
-    doc.setFont('helvetica', 'italic')
-    doc.text('Este ticket no tiene validez fiscal. No constituye factura.', 40, yPos, { align: 'center' })
-    yPos += 3
-    doc.text('Segun Ley 11.683, RG AFIP 1415 y normativas vigentes.', 40, yPos, { align: 'center' })
-
-    // Guardar
+    const doc = crearTicketPdf({
+      logo: await cargarLogoTicket(organization?.logo_url),
+      empresa: organization?.name || 'Mi Negocio',
+      sucursal: sale.branch_name,
+      fecha: saleDate.toLocaleDateString('es-AR', { timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric' }),
+      hora: saleDate.toLocaleTimeString('es-AR', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      items: (sale.items || []).map((item: any) => ({
+        nombre: item.product_name,
+        detalle: `${item.quantity} x ${formatCurrency(item.price)}`,
+        subtotal: formatCurrency(item.subtotal),
+      })),
+      filas,
+      total: formatCurrency(sale.total),
+      pago: [`Metodo de pago: ${sale.payment_method}${sale.card_installments && sale.card_installments > 1 ? ` en ${sale.card_installments} cuotas` : ''}`],
+      atendio: sale.created_by_name,
+    })
     doc.save(`venta-${sale.id.slice(0, 8)}-${Date.now()}.pdf`)
   }
 

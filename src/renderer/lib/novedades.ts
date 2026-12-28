@@ -17,6 +17,12 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
+    id: '2026-12-28-tickets',
+    items: [
+      'Tickets de venta: los nombres de producto largos y el recargo por cuotas ya no se enciman con los importes, y con muchos productos el ticket ya no sale cortado.',
+    ],
+  },
+  {
     id: '2026-12-21-buscar-ventas-producto',
     items: [
       'Historial de Ventas: nuevo buscador por producto. Escribí el nombre o el código y ves cuándo se vendió por última vez, en todas las fechas.',
