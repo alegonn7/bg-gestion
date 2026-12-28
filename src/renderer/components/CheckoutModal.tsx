@@ -6,7 +6,7 @@ import { usePOSStore, cartItemUnitPrice, priceModeLabel } from '@/store/pos'
 import type { PriceMode } from '@/store/pos'
 import { useDollarStore } from '@/store/dollar'
 import { useAuthStore } from '@/store/auth'
-import jsPDF from 'jspdf'
+import { crearTicketPdf, cargarLogoTicket } from '@/lib/ticketPdf'
 import { normalizarPlan, calcularCuota, recargoDe, planConfigurado } from '@/lib/cuotas'
 import React from 'react'
 import MoneyInput from './MoneyInput'
@@ -128,173 +128,58 @@ export default function CheckoutModal({ isOpen, onClose, cartItems, cartTotal, c
     }
 
     const generatePDF = async (saleTotal: number, saleSubtotal: number, saleDiscount: number, saleItems: any[]) => {
-        const doc = new jsPDF({
-            orientation: 'portrait',
-            unit: 'mm',
-            format: [80, 200], // Ancho de ticket térmico
-        })
-
-        const modeLabel = priceModeLabel(priceMode)
-        const companyName = organization?.name || 'Mi Negocio'
-        const branchName = selectedBranch?.name || 'Sucursal Principal'
-
-        let startY = 8
-
-        // Logo de la empresa (si existe)
-        if (organization?.logo_url) {
-            try {
-                const img = new Image()
-                img.crossOrigin = 'anonymous'
-                await new Promise<void>((resolve, reject) => {
-                    img.onload = () => resolve()
-                    img.onerror = () => reject()
-                    img.src = organization.logo_url!
-                })
-                // Centrar logo: max 20mm alto, proporcional
-                const maxH = 18
-                const maxW = 30
-                const ratio = Math.min(maxW / img.width, maxH / img.height)
-                const imgW = img.width * ratio
-                const imgH = img.height * ratio
-                const imgX = (80 - imgW) / 2
-                doc.addImage(img, 'PNG', imgX, startY, imgW, imgH)
-                startY += imgH + 5
-            } catch {
-                // Si falla la carga del logo, continuar sin él
-            }
-        }
-
-        // Nombre de la empresa
-        doc.setFontSize(11)
-        doc.setFont('helvetica', 'bold')
-        doc.text(companyName, 40, startY, { align: 'center' })
-        startY += 5
-
-        // Sucursal
-        doc.setFontSize(9)
-        doc.setFont('helvetica', 'normal')
-        doc.text(branchName, 40, startY, { align: 'center' })
-        startY += 6
-
-        // Título del comprobante
-        doc.setFontSize(12)
-        doc.setFont('helvetica', 'bold')
-        doc.text('COMPROBANTE DE VENTA', 40, startY, { align: 'center' })
-        startY += 4
-
-        // Leyenda: documento no fiscal
-        doc.setFontSize(7)
-        doc.setFont('helvetica', 'italic')
-        doc.text('DOCUMENTO NO VALIDO COMO FACTURA', 40, startY, { align: 'center' })
-        startY += 5
-
-        // Fecha y hora
-        doc.setFontSize(8)
-        doc.setFont('helvetica', 'normal')
         const now = new Date()
-        doc.text(`Fecha: ${now.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}`, 5, startY)
-        startY += 4
-        doc.text(`Hora: ${now.toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}`, 5, startY)
-        startY += 4
-        // Separador
-        doc.line(5, startY, 75, startY)
+        const tz = { timeZone: 'America/Argentina/Buenos_Aires' }
 
-        // Items header
-        doc.setFontSize(9)
-        doc.setFont('helvetica', 'bold')
-        doc.text('PRODUCTOS', 5, startY + 6)
-
-        // Items
-        let yPos = startY + 12
-        saleItems.forEach((item) => {
-            const unitPrice = cartItemUnitPrice(item, priceMode, blueRate)
-            doc.text(`${item.product.product?.name || 'Sin nombre'}`, 5, yPos)
-            doc.text(`${item.quantity} x ${formatCurrency(unitPrice)}`, 5, yPos + 4, { align: 'left' })
-            doc.text(formatCurrency(item.subtotal), 75, yPos + 4, { align: 'right' })
-            yPos += 10
-        })
-
-        // Separador
-        doc.line(5, yPos, 75, yPos)
-        yPos += 5
-
-        // Subtotal
-        doc.setFontSize(10)
-        doc.setFont('helvetica', 'normal')
-        doc.text('Subtotal:', 5, yPos)
-        doc.text(formatCurrency(saleSubtotal), 75, yPos, { align: 'right' })
-        yPos += 5
-
-        // Descuento (si hay)
-        if (saleDiscount > 0) {
-            doc.text('Descuento:', 5, yPos)
-            doc.text(`-${formatCurrency(saleDiscount)}`, 75, yPos, { align: 'right' })
-            yPos += 5
-        }
-
-        // Línea antes del total
-        doc.line(5, yPos, 75, yPos)
-        yPos += 5
+        const filas = [{ etiqueta: 'Subtotal:', valor: formatCurrency(saleSubtotal) }]
+        if (saleDiscount > 0) filas.push({ etiqueta: 'Descuento:', valor: `-${formatCurrency(saleDiscount)}` })
 
         // Recargo por cuotas (tarjeta de crédito)
-        if (lastSaleData?.surcharge > 0) {
-            doc.text(`Recargo financiero (${lastSaleData.credito.cuotas} cuotas, ${lastSaleData.credito.interes}%):`, 5, yPos)
-            doc.text(`+${formatCurrency(lastSaleData.surcharge)}`, 75, yPos, { align: 'right' })
-            yPos += 5
-        }
-
-        // Total
-        doc.setFontSize(12)
-        doc.setFont('helvetica', 'bold')
-        doc.text('TOTAL:', 5, yPos)
-        doc.text(formatCurrency(saleTotal), 75, yPos, { align: 'right' })
-        yPos += 8
+        const filasAntesDelTotal = lastSaleData?.surcharge > 0
+            ? [{
+                etiqueta: `Recargo financiero (${lastSaleData.credito.cuotas} cuotas, ${lastSaleData.credito.interes}%):`,
+                valor: `+${formatCurrency(lastSaleData.surcharge)}`,
+            }]
+            : []
 
         // Método de pago
-        doc.setFontSize(9)
-        doc.setFont('helvetica', 'normal')
-
+        const pago: string[] = []
         if (lastSaleData?.paymentMethod === 'cash') {
-            doc.text('Metodo de pago: Efectivo', 5, yPos)
-            yPos += 4
-            doc.text(`Recibido: ${formatCurrency(lastSaleData.cashAmount)}`, 5, yPos)
-            yPos += 4
-            const change = Math.max(0, lastSaleData.cashAmount - saleTotal)
-            doc.text(`Vuelto: ${formatCurrency(change)}`, 5, yPos)
+            pago.push('Metodo de pago: Efectivo')
+            pago.push(`Recibido: ${formatCurrency(lastSaleData.cashAmount)}`)
+            pago.push(`Vuelto: ${formatCurrency(Math.max(0, lastSaleData.cashAmount - saleTotal))}`)
         } else if (lastSaleData?.paymentMethod === 'debit') {
-            doc.text('Metodo de pago: Débito', 5, yPos)
+            pago.push('Metodo de pago: Débito')
         } else if (lastSaleData?.paymentMethod === 'credit') {
             const cr = lastSaleData?.credito
-            doc.text(cr && cr.cuotas > 1 ? `Metodo de pago: Crédito en ${cr.cuotas} cuotas` : 'Metodo de pago: Crédito en 1 pago', 5, yPos)
-            if (cr && cr.cuotas > 1) {
-                yPos += 4
-                doc.text(`${cr.cuotas} cuotas de ${formatCurrency(Math.ceil(saleTotal / cr.cuotas))}`, 5, yPos)
-            }
+            pago.push(cr && cr.cuotas > 1 ? `Metodo de pago: Crédito en ${cr.cuotas} cuotas` : 'Metodo de pago: Crédito en 1 pago')
+            if (cr && cr.cuotas > 1) pago.push(`${cr.cuotas} cuotas de ${formatCurrency(Math.ceil(saleTotal / cr.cuotas))}`)
         } else if (lastSaleData?.paymentMethod === 'transfer') {
-            doc.text('Metodo de pago: Transferencia', 5, yPos)
+            pago.push('Metodo de pago: Transferencia')
         } else {
-            doc.text('Metodo de pago: Mixto', 5, yPos)
-            yPos += 4
-            doc.text(`Efectivo: ${formatCurrency(lastSaleData?.cashAmount || 0)}`, 5, yPos)
-            yPos += 4
             const crm = lastSaleData?.credito
-            doc.text(`Tarjeta${crm ? ` (crédito ${crm.cuotas} cuota${crm.cuotas > 1 ? 's' : ''})` : ''}: ${formatCurrency(lastSaleData?.cardAmountWithSurcharge || lastSaleData?.cardAmount || 0)}`, 5, yPos)
-            yPos += 4
-            doc.text(`Transferencia: ${formatCurrency(lastSaleData?.transferAmount || 0)}`, 5, yPos)
+            pago.push('Metodo de pago: Mixto')
+            pago.push(`Efectivo: ${formatCurrency(lastSaleData?.cashAmount || 0)}`)
+            pago.push(`Tarjeta${crm ? ` (crédito ${crm.cuotas} cuota${crm.cuotas > 1 ? 's' : ''})` : ''}: ${formatCurrency(lastSaleData?.cardAmountWithSurcharge || lastSaleData?.cardAmount || 0)}`)
+            pago.push(`Transferencia: ${formatCurrency(lastSaleData?.transferAmount || 0)}`)
         }
-        yPos += 8
 
-        // Footer
-        doc.setFontSize(8)
-        doc.text('Gracias por su compra!', 40, yPos, { align: 'center' })
-        yPos += 5
-        doc.setFontSize(6)
-        doc.setFont('helvetica', 'italic')
-        doc.text('Este ticket no tiene validez fiscal. No constituye factura.', 40, yPos, { align: 'center' })
-        yPos += 3
-        doc.text('Segun Ley 11.683, RG AFIP 1415 y normativas vigentes.', 40, yPos, { align: 'center' })
-
-        // Guardar
+        const doc = crearTicketPdf({
+            logo: await cargarLogoTicket(organization?.logo_url),
+            empresa: organization?.name || 'Mi Negocio',
+            sucursal: selectedBranch?.name || 'Sucursal Principal',
+            fecha: now.toLocaleDateString('es-AR', tz),
+            hora: now.toLocaleTimeString('es-AR', tz),
+            items: saleItems.map((item) => ({
+                nombre: item.product.product?.name || 'Sin nombre',
+                detalle: `${item.quantity} x ${formatCurrency(cartItemUnitPrice(item, priceMode, blueRate))}`,
+                subtotal: formatCurrency(item.subtotal),
+            })),
+            filas,
+            filasAntesDelTotal,
+            total: formatCurrency(saleTotal),
+            pago,
+        })
         doc.save(`ticket-${Date.now()}.pdf`)
     }
 
