@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { ShoppingCart, Search, Trash2, DollarSign, Hash, FileSignature, X } from 'lucide-react'
+import { ShoppingCart, Search, Trash2, DollarSign, Hash, FileSignature, X, Tag } from 'lucide-react'
 import { usePOSStore, getEffectivePrice, cartItemUnitPrice } from '@/store/pos'
 import { useProductsStore } from '@/store/products'
 import { supabase } from '@/lib/supabase'
@@ -15,6 +15,7 @@ import GuardarPresupuestoModal from '@/components/GuardarPresupuestoModal'
 import { numeroPresupuesto } from '@/lib/presupuestos'
 import { nombreCortable } from '@/lib/nombreCortable'
 import MoneyInput from '../components/MoneyInput'
+import { ventaAlCostoActiva } from '@/lib/ventaAlCosto'
 
 export default function POS() {
   const {
@@ -33,6 +34,8 @@ export default function POS() {
     getTotal,
     getTotalItems,
     presupuesto,
+    alCosto,
+    setAlCosto,
   } = usePOSStore()
 
   const { products, fetchProducts } = useProductsStore()
@@ -46,7 +49,13 @@ export default function POS() {
   const [discountTypeInput, setDiscountTypeInput] = useState(discountType)
   const [discountError, setDiscountError] = useState('')
   const barcodeRef = useRef<HTMLInputElement>(null)
-  const { selectedBranch } = useAuthStore()
+  const { selectedBranch, organization, user: usuario } = useAuthStore()
+  // "Vender al costo": solo empresas que la tienen habilitada y prendida en Configuración, y solo
+  // el dueño o un admin
+  const puedeVenderAlCosto = ventaAlCostoActiva(organization) && (usuario?.role === 'owner' || usuario?.role === 'admin')
+  useEffect(() => {
+    if (!puedeVenderAlCosto && usePOSStore.getState().alCosto) setAlCosto(false)
+  }, [puedeVenderAlCosto, setAlCosto])
   // Aviso si se vende sin caja abierta: esas ventas no entran en ningún arqueo, y la plata aparece
   // después como sobrante. Solo para sucursales que usan el arqueo (alguna vez abrieron caja).
   const { currentRegister, fetchCurrentRegister } = useCashRegisterStore()
@@ -173,6 +182,7 @@ export default function POS() {
   }
 
   const subtotal = getSubtotal()
+  const sinCosto = alCosto ? items.filter(i => !(Number(i.product.price_cost) > 0)).length : 0
   const discountAmount = getDiscountAmount()
   const total = getTotal()
   const totalItems = getTotalItems()
@@ -441,6 +451,33 @@ export default function POS() {
             </div>
           </div>
 
+          {puedeVenderAlCosto && (
+            <div className={`px-4 py-3 border-b ${alCosto ? 'bg-amber-50' : ''}`}>
+              <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
+                <span className="flex items-center gap-2 text-sm font-medium text-gray-800">
+                  <Tag className={`h-4 w-4 ${alCosto ? 'text-amber-600' : 'text-gray-400'}`} />
+                  Vender al costo
+                </span>
+                <span className="relative inline-flex items-center">
+                  <input
+                    type="checkbox"
+                    className="sr-only peer"
+                    checked={alCosto}
+                    onChange={e => { setAlCosto(e.target.checked); setDiscountInput(''); setDiscountError('') }}
+                  />
+                  <span className="w-10 h-6 bg-gray-300 rounded-full peer-checked:bg-amber-500 transition-colors" />
+                  <span className="absolute left-1 top-1 w-4 h-4 bg-white rounded-full shadow transition-transform peer-checked:translate-x-4" />
+                </span>
+              </label>
+              {alCosto && (
+                <p className="text-xs text-amber-800 mt-1.5">
+                  Cada producto se cobra a su costo: baja el stock y la ganancia queda en $0. Se apaga sola después de cobrar.
+                  {sinCosto > 0 && <b className="block mt-1 text-red-700">{sinCosto === 1 ? '1 producto no tiene' : `${sinCosto} productos no tienen`} costo cargado: va a salir $0.</b>}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
             {presupuesto && (
               <div className="flex items-start gap-2 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-900">
@@ -469,11 +506,12 @@ export default function POS() {
                       <h3 className="font-medium text-sm [overflow-wrap:anywhere]">
                         {nombreCortable(item.product.product?.name)}
                       </h3>
-                      <p className="text-xs text-gray-500">
+                      <p className={`text-xs ${alCosto ? 'text-amber-700' : 'text-gray-500'}`}>
                         {priceMode === 'usd'
                           ? `US$ ${unitPrice.toFixed(2)} c/u`
                           : `${formatCurrency(unitPrice)} c/u`
                         }
+                        {alCosto && ' (costo)'}
                       </p>
                     </div>
                     <button
@@ -524,7 +562,7 @@ export default function POS() {
 
           {items.length > 0 && (
             <div className="border-t p-4 space-y-4">
-              <div>
+              {!alCosto && <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Descuento</label>
                 <div className="flex gap-2">
                   <div className="flex-1 min-w-0 flex gap-2">
@@ -551,7 +589,7 @@ export default function POS() {
                   </button>
                 </div>
                 {discountError && <p className="text-xs text-red-600 mt-1">{discountError}</p>}
-              </div>
+              </div>}
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm">
@@ -579,7 +617,7 @@ export default function POS() {
                 <DollarSign className="h-6 w-6" />
                 COBRAR
               </button>
-              {!presupuesto && (
+              {!presupuesto && !alCosto && (
                 <button
                   onClick={() => setShowPresupuesto(true)}
                   className="w-full py-2.5 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold rounded-lg text-sm flex items-center justify-center gap-2"

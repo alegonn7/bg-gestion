@@ -8,6 +8,8 @@ import FiscalSetupSection from '@/components/FiscalSetupSection'
 import MiCuentaSection from '@/components/MiCuentaSection'
 import CuotasTarjetaSection from '@/components/CuotasTarjetaSection'
 import MoneyInput from '../components/MoneyInput'
+import VentaAlCostoSection from '@/components/VentaAlCostoSection'
+import { ventaAlCostoHabilitada } from '@/lib/ventaAlCosto'
 
 export default function SettingsPage() {
   const { user, organization } = useAuthStore()
@@ -410,6 +412,9 @@ export default function SettingsPage() {
 
       {/* Cuotas con interés de tarjeta de crédito: solo owner/admin */}
       {isOwnerOrAdmin && <CuotasTarjetaSection />}
+
+      {/* Vender al costo: solo empresas a las que se la habilitó desde el panel superadmin */}
+      {isOwnerOrAdmin && ventaAlCostoHabilitada(organization) && <VentaAlCostoSection />}
 
       {/* Fotos de productos: solo en la web, se guarda en este dispositivo */}
       {productPhotosAvailable() && (

@@ -17,6 +17,7 @@ import FiscalInvoiceModal from '@/components/FiscalInvoiceModal'
 import RemitoModal from '@/components/RemitoModal'
 import FiscalCreditNoteModal from '@/components/FiscalCreditNoteModal'
 import FiscalDebitNoteModal from '@/components/FiscalDebitNoteModal'
+import { esVentaAlCosto } from '@/lib/ventaAlCosto'
 
 
 
@@ -527,6 +528,11 @@ export default function SalesHistory() {
                         <Building2 className="h-4 w-4" />
                         {sale.branch_name}
                       </div>
+                      {esVentaAlCosto(sale) && (
+                        <span className="px-2.5 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
+                          AL COSTO
+                        </span>
+                      )}
                       {isVoided && (
                         <span className="px-2.5 py-1 bg-red-100 text-red-700 text-xs font-bold rounded-full flex items-center gap-1">
                           <XCircle className="w-3 h-3" />

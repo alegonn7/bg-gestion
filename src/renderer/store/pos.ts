@@ -88,6 +88,10 @@ interface POSState {
   presupuesto: PresupuestoEnCarrito | null
   /** El Punto de Venta vacía el carrito al abrirse; esto lo evita una vez (carrito armado desde Presupuestos) */
   conservarCarrito: boolean
+  /** "Vender al costo" (opción especial de algunas empresas): cada producto se cobra a su costo, en
+   *  pesos y sin descuento. Se apaga solo después de cada venta. */
+  alCosto: boolean
+  setAlCosto: (activo: boolean) => void
 
   addToCart: (product: Product, quantity?: number) => boolean
   removeFromCart: (productId: string) => void
@@ -128,15 +132,18 @@ export const usePOSStore = create<POSState>((set, get) => ({
   pendingSaleId: null,
   presupuesto: null,
   conservarCarrito: false,
+  alCosto: false,
 
   /**
    * Agrega un producto al carrito solo si hay stock suficiente.
    * Si no hay stock suficiente, retorna false. Si agrega, retorna true.
    */
   addToCart: (product, quantity = 1) => {
-    const { items, priceMode } = get()
+    const { items, priceMode, alCosto } = get()
     const existingItem = items.find(item => item.product.id === product.id)
-    const unitPrice = existingItem ? cartItemUnitPrice(existingItem, priceMode) : getEffectivePrice(product, priceMode)
+    const unitPrice = existingItem
+      ? cartItemUnitPrice(existingItem, priceMode)
+      : alCosto ? Number(product.price_cost) || 0 : getEffectivePrice(product, priceMode)
     const currentQty = existingItem ? existingItem.quantity : 0
     const newQty = currentQty + quantity
     if (newQty > product.stock_quantity) {
@@ -155,7 +162,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
       })
     } else {
       set({
-        items: [...items, { product, quantity, subtotal: quantity * unitPrice }]
+        items: [...items, { product, quantity, subtotal: quantity * unitPrice, ...(alCosto ? { unitPrice } : {}) }]
       })
     }
     return true
@@ -181,7 +188,34 @@ export const usePOSStore = create<POSState>((set, get) => ({
   },
 
   clearCart: () => {
-    set({ items: [], discount: 0, discountType: 'amount', error: null, pendingSaleId: null, presupuesto: null })
+    set({ items: [], discount: 0, discountType: 'amount', error: null, pendingSaleId: null, presupuesto: null, alCosto: false })
+  },
+
+  setAlCosto: (activo) => {
+    const { items } = get()
+    if (activo) {
+      // Al costo: en pesos (el costo está en pesos), sin descuento y sin precios de presupuesto
+      set({
+        alCosto: true,
+        priceMode: 'ars',
+        discount: 0,
+        discountType: 'amount',
+        presupuesto: null,
+        items: items.map(item => {
+          const costo = Number(item.product.price_cost) || 0
+          return { ...item, unitPrice: costo, subtotal: item.quantity * costo }
+        }),
+      })
+    } else {
+      const { priceMode } = get()
+      set({
+        alCosto: false,
+        items: items.map(item => {
+          const { unitPrice: _costo, ...rest } = item
+          return { ...rest, subtotal: item.quantity * getEffectivePrice(item.product, priceMode) }
+        }),
+      })
+    }
   },
 
   setDiscount: (value, type) => {
@@ -194,6 +228,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
     // presupuesto están en la moneda en que se cotizó: al cambiar de moneda se vuelve a la lista.
     set({
       priceMode: mode,
+      alCosto: false,
       items: items.map(item => {
         const { unitPrice: _fijo, ...rest } = item
         return { ...rest, subtotal: item.quantity * getEffectivePrice(item.product, mode) }
@@ -216,6 +251,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
       error: null,
       pendingSaleId: null,
       conservarCarrito: true,
+      alCosto: false,
     })
   },
 
@@ -320,7 +356,7 @@ export const usePOSStore = create<POSState>((set, get) => ({
           p_card_amount: card_amount,
           p_transfer_amount: transfer_amount,
           p_transfer_account_id: transferAccount && transferAccount.id !== 'generica' ? transferAccount.id : null,
-          p_price_mode: isUsd ? `usd (blue $${rate})` : priceMode,
+          p_price_mode: get().alCosto ? 'al costo' : isUsd ? `usd (blue $${rate})` : priceMode,
           p_items: saleItems,
           // Solo se mandan con crédito: así una venta sin cuotas llama igual que siempre
           ...(credito ? {
