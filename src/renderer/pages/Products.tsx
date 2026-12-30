@@ -10,6 +10,7 @@ import { useDollarStore } from '@/store/dollar'
 import { formatSyncAge } from '@/lib/offline'
 import { parseCSV, importProductsFromCSV, type ImportResult } from '@/lib/csv'
 import { exportProductsToExcel } from '@/lib/excelExport'
+import { OPCIONES_ORDEN, ordenarProductos, leerOrdenGuardado, guardarOrden, type OrdenProductos } from '@/lib/ordenProductos'
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner'
 import { CameraScanButton } from '@/components/CameraScanner'
 import { playScanSuccess, playScanError } from '@/lib/scan-sound'
@@ -35,6 +36,7 @@ export default function Products() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null)
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [selectedSupplier, setSelectedSupplier] = useState<string | null>(null)
+  const [orden, setOrden] = useState<OrdenProductos>(leerOrdenGuardado)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
@@ -105,6 +107,7 @@ export default function Products() {
   if (selectedSupplier) {
     filteredProducts = filteredProducts.filter(p => p.product?.supplier_id === selectedSupplier)
   }
+  filteredProducts = ordenarProductos(filteredProducts, orden)
 
   // Paginación
   const PAGE_SIZE = 15
@@ -115,7 +118,7 @@ export default function Products() {
   // Resetear página al cambiar filtros
   useEffect(() => {
     setCurrentPage(1)
-  }, [searchQuery, selectedCategories, selectedSupplier, getFilteredProducts])
+  }, [searchQuery, selectedCategories, selectedSupplier, orden, getFilteredProducts])
 
   const lowStockCount = filteredProducts.filter(p => p.stock_quantity < p.stock_min).length
 
@@ -374,7 +377,17 @@ export default function Products() {
                 <option key={sup.id} value={sup.id}>{sup.name}</option>
               ))}
             </select>
-
+            <select
+              aria-label="Ordenar productos"
+              title="Ordenar"
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none min-w-[180px]"
+              value={orden}
+              onChange={e => { const v = e.target.value as OrdenProductos; setOrden(v); guardarOrden(v) }}
+            >
+              {OPCIONES_ORDEN.map(o => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
           </div>
 
           {categories.length > 0 && (

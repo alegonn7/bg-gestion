@@ -17,6 +17,12 @@ export interface Novedad {
 
 export const NOVEDADES_WEB: Novedad[] = [
   {
+    id: '2026-12-30-ordenar-productos',
+    items: [
+      'Productos: ahora podés ordenar la lista por nombre (A → Z o Z → A) o por precio (de menor a mayor o al revés). El orden que elijas queda guardado.',
+    ],
+  },
+  {
     id: '2026-12-28-tickets',
     items: [
       'Tickets de venta: los nombres de producto largos y el recargo por cuotas ya no se enciman con los importes, y con muchos productos el ticket ya no sale cortado.',
