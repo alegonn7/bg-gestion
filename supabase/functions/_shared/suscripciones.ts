@@ -570,9 +570,13 @@ async function subirAPrecioCompleto(admin: SupabaseClient, sub: Suscripcion): Pr
 
 // ─── Mails ───────────────────────────────────────────────────────────────────
 
-export async function avisarDueno(asunto: string, html: string): Promise<void> {
+export async function avisarDueno(
+  asunto: string,
+  html: string,
+  adjuntos?: { filename: string; content: Uint8Array; contentType?: string }[],
+): Promise<void> {
   const to = Deno.env.get("OWNER_ALERT_EMAIL") ?? OWNER_EMAIL_DEFAULT
-  await sendEmail({ to, subject: asunto, html: `<div style="font-family:sans-serif;">${html}</div>`, fromName: "Binary Goats" })
+  await sendEmail({ to, subject: asunto, html: `<div style="font-family:sans-serif;">${html}</div>`, fromName: "Binary Goats", attachments: adjuntos })
 }
 
 function detalleVenta(sub: Suscripcion, org: Organizacion, cobro: CobroMP | null, titulo: string): string {
