@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 import { useAuthStore } from '@/store/auth'
-import { supabase } from '@/lib/supabase'
+import { mezclarMetadataOrg } from '@/lib/orgMetadata'
 import { loadMeta, saveMeta } from '@/lib/offline'
 
 const DOLLAR_CACHE_KEY = 'dollar_blue'
@@ -50,34 +50,18 @@ export const useDollarStore = create<DollarState>((set, get) => ({
   setManualMode: async (manual: boolean) => {
     const org = useAuthStore.getState().organization;
     if (!org) return;
-    const meta = { ...org.metadata, dollar_manual_mode: manual };
-    // Actualizar en BD
-    await supabase
-      .from('organizations')
-      .update({ metadata: meta })
-      .eq('id', org.id);
-    // Actualizar en el store de auth
-    useAuthStore.setState((state) => ({
-      organization: state.organization ? { ...state.organization, metadata: meta } : null,
-    }));
+    // Mezcla con lo guardado (no pisa otras opciones de la empresa) y actualiza el store de auth
+    await mezclarMetadataOrg({ dollar_manual_mode: manual });
     set({ manualMode: manual });
   },
 
   setManualRates: async (venta: number, compra: number) => {
     const org = useAuthStore.getState().organization;
     if (!org) return;
-    const meta = {
-      ...org.metadata,
+    await mezclarMetadataOrg({
       dollar_manual_blue_rate: venta,
       dollar_manual_blue_buy_rate: compra,
-    };
-    await supabase
-      .from('organizations')
-      .update({ metadata: meta })
-      .eq('id', org.id);
-    useAuthStore.setState((state) => ({
-      organization: state.organization ? { ...state.organization, metadata: meta } : null,
-    }));
+    });
     set({ manualBlueRate: venta, manualBlueBuyRate: compra });
   },
 
